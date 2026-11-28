@@ -455,7 +455,7 @@ fn test_single_file() {
 fn test_single_local_file() {
     let locales = locales();
     let name = "disamb_Issue507.txt";
-    let test_path = PathBuf::from("tests/local");
+    let test_path = PathBuf::from("local");
     let path = test_path.join(name);
     let case = match build_case(&std::fs::read_to_string(&path).unwrap()) {
         Ok(c) => c,
