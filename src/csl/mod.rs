@@ -2975,7 +2975,7 @@ impl<'a, T: EntryLike> Context<'a, T> {
 
     /// Add a string to the buffer.
     fn push_str(&mut self, s: &str) {
-        let s = self.do_pull_punctuation(s);
+        let mut s = self.do_pull_punctuation(s);
 
         self.writing.reconfigure();
 
@@ -3006,13 +3006,36 @@ impl<'a, T: EntryLike> Context<'a, T> {
             buf.truncate(buf.trim_end().len());
         }
 
-        // Do not print duplicate affixes.
+        // Handle affixes.
         if s.chars().all(|c| !c.is_alphabetic()) {
             let trimmed = s.trim_end();
-            if let Some(last) = last_buffer(&mut self.writing)
-                && let Some(strip) = last.strip_suffix(trimmed)
-            {
-                last.truncate(strip.len());
+            if let Some(last) = last_buffer(&mut self.writing) {
+                // Do not print duplicate affixes, e.g., "!!" -> "!"
+                if let Some(strip) = last.strip_suffix(trimmed) {
+                    last.truncate(strip.len());
+                } else if let Some(last_char) = last.chars().last()
+                    && let Some(next_char) = trimmed.chars().next()
+                {
+                    match (last_char, next_char) {
+                        ('!', '.')
+                        | ('!', ':')
+                        | ('?', '.')
+                        | ('?', ':')
+                        | (':', '.')
+                        | (';', ':')
+                        | (';', '.') => {
+                            // Keep first
+                            s = &s[1..];
+                        }
+                        (':', '!') | (':', '?') | (';', '!') | (';', '?') => {
+                            // Keep second
+                            last.truncate(last.len() - 1);
+                        }
+                        _ => {
+                            // Keep both
+                        }
+                    }
+                }
             }
         }
 
@@ -4263,5 +4286,45 @@ mod tests {
             .collect::<Vec<_>>();
 
         assert_eq!(actual, ["(33)", "()", "(34)"]);
+    }
+
+    #[test]
+    fn issue_552() {
+        let bibtex = r#"@article{cdx2019,
+            author = {Doe, Jane},
+            title = {CDX digest not accurately capturing duplicates?},
+            journal = {Journal of Web Archiving},
+            year = {2019}
+        }"#;
+
+        let library = crate::io::from_biblatex_str(bibtex).unwrap();
+        let style = archive::ArchivedStyle::AmericanPsychologicalAssociation.get();
+        let citationberg::Style::Independent(style) = style else { unreachable!() };
+
+        let mut driver = BibliographyDriver::new();
+        let entry = library.iter().next().unwrap();
+        let locales = archive::locales();
+
+        driver.citation(CitationRequest::new(
+            vec![CitationItem::new(entry, None, Some(LocaleCode::en_us()), false, None)],
+            &style,
+            Some(LocaleCode::en_us()),
+            &locales,
+            None,
+        ));
+
+        let fin = driver.finish(BibliographyRequest::new(
+            &style,
+            Some(LocaleCode::en_us()),
+            &locales,
+        ));
+        let Some(bib) = fin.bibliography else { unreachable!() };
+        let mut s = String::new();
+        bib.items[0].content.write_buf(&mut s, BufWriteFormat::Plain).unwrap();
+
+        assert_eq!(
+            "Doe, J. (2019). CDX digest not accurately capturing duplicates? Journal of Web Archiving.",
+            s
+        );
     }
 }

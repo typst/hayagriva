@@ -29,6 +29,7 @@ bugreports_UndefinedInName2
 bugreports_UndefinedNotString
 bugreports_UndefinedStr
 bugreports_UnisaHarvardInitialization
+bugreports_YearSuffixInHarvard1
 bugreports_YearSuffixLingers
 bugreports_disambiguate
 bugreports_effingBug
