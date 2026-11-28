@@ -67,12 +67,12 @@ for cite in result.citations {
 }
 ```
 
-To format entries, you need to wrap them in a [`CitationRequest`]. Each of these
-can reference multiple entries in their respective [`CitationItem`]s.
-Use these with a [`BibliographyDriver`] to obtain formatted citations and bibliographies.
+To format entries, you need to wrap them in a [`csl::CitationRequest`]. Each of these
+can reference multiple entries in their respective [`csl::CitationItem`]s.
+Use these with a [`csl::BibliographyDriver`] to obtain formatted citations and bibliographies.
 
 If the default features are enabled, Hayagriva supports BibTeX and BibLaTeX
-bibliographies. You can use [`io::from_biblatex_str`] to parse such
+bibliographies. You can use [`format::io::from_biblatex_str`] to parse such
 bibliographies.
 
 Should you need more manual control, the library's native `Entry` struct
@@ -129,8 +129,8 @@ assert!(journal.matches(entries.nth(0).unwrap()));
 ```
 
 There are two ways to check if a selector matches an entry.
-You should use [`Selector::matches`] if you just want to know if an item
-matches a selector and [`Selector::apply`] to continue to work with the data from
+You should use [`format::Selector::matches`] if you just want to know if an item
+matches a selector and [`format::Selector::apply`] to continue to work with the data from
 parents of a matching entry. Keep in mind that the latter function will
 return `Some` even if no sub-entry was bound / if the hash map is empty.
 */
