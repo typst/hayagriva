@@ -3,7 +3,7 @@ use std::fmt::Write;
 use std::str::FromStr;
 
 use citationberg::taxonomy::{
-    Locator, NumberOrPageVariable, NumberVariable, OtherTerm, PageVariable,
+    DateVariable, Locator, NumberOrPageVariable, NumberVariable, OtherTerm, PageVariable,
     StandardVariable, Term, Variable,
 };
 use citationberg::{
@@ -282,7 +282,8 @@ impl<'a, 'b> ResolvedTextTarget<'a, 'b> {
                     _ => return None,
                 }
             }
-            Some(SpecialForm::OnlyFirstDate | SpecialForm::OnlyYearSuffix)
+            // Also render the `no-date` term when applying suffixes.
+            Some(SpecialForm::OnlyFirstDate)
                 if !matches!(&text.target, TextTarget::Macro { .. })
                     && !matches!(
                         text.target,
@@ -290,7 +291,20 @@ impl<'a, 'b> ResolvedTextTarget<'a, 'b> {
                             var: Variable::Standard(StandardVariable::YearSuffix)
                                 | Variable::Number(NumberVariable::Locator),
                             ..
-                        },
+                        } | TextTarget::Term { term: Term::Other(OtherTerm::NoDate), .. },
+                    ) =>
+            {
+                return None;
+            }
+            Some(SpecialForm::OnlyYearSuffix)
+                if !matches!(&text.target, TextTarget::Macro { .. })
+                    && !matches!(
+                        text.target,
+                        TextTarget::Variable {
+                            var: Variable::Standard(StandardVariable::YearSuffix)
+                                | Variable::Number(NumberVariable::Locator),
+                            ..
+                        }
                     ) =>
             {
                 return None;
@@ -632,6 +646,9 @@ impl RenderCsl for citationberg::Date {
             return;
         }
 
+        // Only the original date rendered just before this one can attach to it.
+        ctx.writing.original_was_first_date = false;
+
         let Some(date) = ctx.resolve_date_variable(variable) else { return };
 
         if let Some(sorting) = ctx.instance.sorting {
@@ -710,6 +727,8 @@ impl RenderCsl for citationberg::Date {
         };
 
         let first = ctx.is_first_date();
+        ctx.writing.original_was_first_date =
+            first && self.variable == Some(DateVariable::OriginalDate);
         let formatting = base
             .map(|b| self.formatting.apply(b.formatting))
             .unwrap_or(self.formatting);
@@ -772,7 +791,14 @@ impl RenderCsl for citationberg::Date {
             Some(SpecialForm::VarOnly(Variable::Date(d))) if self.variable != Some(d) => {
                 return false;
             }
-            Some(SpecialForm::OnlyFirstDate | SpecialForm::OnlyYearSuffix) => {
+            Some(SpecialForm::OnlyFirstDate) => {
+                // The issued date directly after the original date belongs to
+                // the same first date, e.g. `1920/1997`.
+                return ctx.peek_is_first_date()
+                    || (ctx.writing.original_was_first_date
+                        && self.variable == Some(DateVariable::Issued));
+            }
+            Some(SpecialForm::OnlyYearSuffix) => {
                 return ctx.peek_is_first_date();
             }
             Some(SpecialForm::VarOnly(_)) => return false,
@@ -1357,6 +1383,18 @@ impl RenderCsl for citationberg::Group {
 
 impl RenderCsl for citationberg::LayoutRenderingElement {
     fn render<T: EntryLike>(&self, ctx: &mut Context<T>) {
+        // Anything rendered in between breaks the "directly following" relation
+        // between an original date and the issued date. Date elements manage
+        // the flag themselves in `Date::render`.
+        if !matches!(
+            self,
+            citationberg::LayoutRenderingElement::Group(_)
+                | citationberg::LayoutRenderingElement::Choose(_)
+                | citationberg::LayoutRenderingElement::Date(_)
+        ) {
+            ctx.writing.original_was_first_date = false;
+        }
+
         match self {
             citationberg::LayoutRenderingElement::Text(text) => text.render(ctx),
             citationberg::LayoutRenderingElement::Number(num) => num.render(ctx),

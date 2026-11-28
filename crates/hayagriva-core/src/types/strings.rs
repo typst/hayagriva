@@ -356,14 +356,11 @@ impl ChunkedString {
 
     /// Apply case-folding.
     pub fn fold_case(&self, c: &mut CaseFolder) {
-        let config = c.case();
         for chunk in &self.0 {
             match chunk.kind {
-                ChunkKind::Normal => c.reconfigure(config),
-                ChunkKind::Verbatim | ChunkKind::Math => c.reconfigure(Case::NoTransform),
-            };
-
-            c.push_str(&chunk.value);
+                ChunkKind::Normal => c.push_str(&chunk.value),
+                ChunkKind::Verbatim | ChunkKind::Math => c.push_verbatim(&chunk.value),
+            }
         }
     }
 }

@@ -193,6 +193,18 @@ pub enum ArchivedStyle {
     ///
     /// Authors: 牛耕田.
     Gb77142015Numeric,
+    /// China National Standard GB/T 7714-2025 (author-date, 中文).
+    ///
+    /// Authors: Zeping Lee.
+    Gb77142025AuthorDate,
+    /// China National Standard GB/T 7714-2025 (note, 中文).
+    ///
+    /// Authors: Zeping Lee.
+    Gb77142025Note,
+    /// China National Standard GB/T 7714-2025 (numeric, 中文).
+    ///
+    /// Authors: Zeping Lee.
+    Gb77142025Numeric,
     /// Russian GOST R 7.0.5-2008 (numeric).
     ///
     /// Authors: Yurkin Maxim.
@@ -337,6 +349,10 @@ pub enum ArchivedStyle {
     ///
     /// Authors: Andrew Dunning.
     TurabianFullnote8,
+    /// Unified style sheet for linguistics.
+    ///
+    /// Authors: Mark Dingemanse.
+    UnifiedStyleSheetForLinguistics,
 }
 
 #[rustfmt::skip]
@@ -395,6 +411,9 @@ impl ArchivedStyle {
             "gb-7714-2015-author-date" => Some(Self::Gb77142015AuthorDate),
             "gb-7714-2015-note" => Some(Self::Gb77142015Note),
             "gb-7714-2015-numeric" => Some(Self::Gb77142015Numeric),
+            "gb-7714-2025-author-date" => Some(Self::Gb77142025AuthorDate),
+            "gb-7714-2025-note" => Some(Self::Gb77142025Note),
+            "gb-7714-2025-numeric" => Some(Self::Gb77142025Numeric),
             "gost-r-705-2008-numeric" => Some(Self::GostR7052008Numeric),
             "harvard-cite-them-right" => Some(Self::HarvardCiteThemRight),
             "institute-of-electrical-and-electronics-engineers" => Some(Self::InstituteOfElectricalAndElectronicsEngineers),
@@ -439,6 +458,7 @@ impl ArchivedStyle {
             "trends" => Some(Self::Trends),
             "turabian-author-date" => Some(Self::TurabianAuthorDate),
             "turabian-fullnote-8" => Some(Self::TurabianFullnote8),
+            "unified-style-sheet-for-linguistics" => Some(Self::UnifiedStyleSheetForLinguistics),
             _ => None,
         }
     }
@@ -492,6 +512,9 @@ impl ArchivedStyle {
             "http://www.zotero.org/styles/china-national-standard-gb-t-7714-2015-author-date" => Some(Self::Gb77142015AuthorDate),
             "http://www.zotero.org/styles/china-national-standard-gb-t-7714-2015-note" => Some(Self::Gb77142015Note),
             "http://www.zotero.org/styles/china-national-standard-gb-t-7714-2015-numeric" => Some(Self::Gb77142015Numeric),
+            "http://www.zotero.org/styles/china-national-standard-gb-t-7714-2025-author-date" => Some(Self::Gb77142025AuthorDate),
+            "http://www.zotero.org/styles/china-national-standard-gb-t-7714-2025-note" => Some(Self::Gb77142025Note),
+            "http://www.zotero.org/styles/china-national-standard-gb-t-7714-2025-numeric" => Some(Self::Gb77142025Numeric),
             "http://www.zotero.org/styles/gost-r-7-0-5-2008-numeric" => Some(Self::GostR7052008Numeric),
             "http://www.zotero.org/styles/harvard-cite-them-right" => Some(Self::HarvardCiteThemRight),
             "http://www.zotero.org/styles/ieee" => Some(Self::InstituteOfElectricalAndElectronicsEngineers),
@@ -528,6 +551,7 @@ impl ArchivedStyle {
             "http://www.zotero.org/styles/trends-journals" => Some(Self::Trends),
             "http://www.zotero.org/styles/chicago-author-date-17th-edition" => Some(Self::TurabianAuthorDate),
             "http://www.zotero.org/styles/chicago-notes-bibliography-subsequent-author-title-17th-edition" => Some(Self::TurabianFullnote8),
+            "http://www.zotero.org/styles/unified-style-sheet-for-linguistics" => Some(Self::UnifiedStyleSheetForLinguistics),
             _ => None
         }
     }
@@ -581,6 +605,9 @@ impl ArchivedStyle {
             Self::Gb77142015AuthorDate,
             Self::Gb77142015Note,
             Self::Gb77142015Numeric,
+            Self::Gb77142025AuthorDate,
+            Self::Gb77142025Note,
+            Self::Gb77142025Numeric,
             Self::GostR7052008Numeric,
             Self::HarvardCiteThemRight,
             Self::InstituteOfElectricalAndElectronicsEngineers,
@@ -617,6 +644,7 @@ impl ArchivedStyle {
             Self::Trends,
             Self::TurabianAuthorDate,
             Self::TurabianFullnote8,
+            Self::UnifiedStyleSheetForLinguistics,
         ]
     }
 
@@ -705,6 +733,7 @@ impl ArchivedStyle {
             Self::Trends => include_bytes!("../archive/styles/trends-journals.cbor"),
             Self::TurabianAuthorDate => include_bytes!("../archive/styles/chicago-author-date-17th-edition.cbor"),
             Self::TurabianFullnote8 => include_bytes!("../archive/styles/chicago-notes-bibliography-subsequent-author-title-17th-edition.cbor"),
+            _ => todo!()
         }
     }
 
@@ -859,6 +888,15 @@ impl ArchivedStyle {
             Self::Gb77142015Numeric => &[
                 "gb-7714-2015-numeric",
             ],
+            Self::Gb77142025AuthorDate => &[
+                "gb-7714-2025-author-date",
+            ],
+            Self::Gb77142025Note => &[
+                "gb-7714-2025-note",
+            ],
+            Self::Gb77142025Numeric => &[
+                "gb-7714-2025-numeric",
+            ],
             Self::GostR7052008Numeric => &[
                 "gost-r-705-2008-numeric",
             ],
@@ -975,6 +1013,9 @@ impl ArchivedStyle {
             Self::TurabianFullnote8 => &[
                 "turabian-fullnote-8",
             ],
+            Self::UnifiedStyleSheetForLinguistics => &[
+                "unified-style-sheet-for-linguistics",
+            ],
         }
     }
 
@@ -1027,6 +1068,9 @@ impl ArchivedStyle {
             Self::Gb77142015AuthorDate => "China National Standard GB/T 7714-2015 (author-date, 中文)",
             Self::Gb77142015Note => "China National Standard GB/T 7714-2015 (note, 中文)",
             Self::Gb77142015Numeric => "China National Standard GB/T 7714-2015 (numeric, 中文)",
+            Self::Gb77142025AuthorDate => "China National Standard GB/T 7714-2025 (author-date, 中文)",
+            Self::Gb77142025Note => "China National Standard GB/T 7714-2025 (note, 中文)",
+            Self::Gb77142025Numeric => "China National Standard GB/T 7714-2025 (numeric, 中文)",
             Self::GostR7052008Numeric => "Russian GOST R 7.0.5-2008 (numeric)",
             Self::HarvardCiteThemRight => "Cite Them Right 12th edition (author-date/Harvard)",
             Self::InstituteOfElectricalAndElectronicsEngineers => "IEEE Reference Guide version 11.29.2023",
@@ -1063,6 +1107,7 @@ impl ArchivedStyle {
             Self::Trends => "Trends journals",
             Self::TurabianAuthorDate => "Chicago Manual of Style 17th edition (author-date)",
             Self::TurabianFullnote8 => "Chicago Manual of Style 17th edition (notes and bibliography, subsequent author-title)",
+            Self::UnifiedStyleSheetForLinguistics => "Unified style sheet for linguistics",
         }
     }
 
@@ -1115,6 +1160,9 @@ impl ArchivedStyle {
             Self::Gb77142015AuthorDate => "http://www.zotero.org/styles/china-national-standard-gb-t-7714-2015-author-date",
             Self::Gb77142015Note => "http://www.zotero.org/styles/china-national-standard-gb-t-7714-2015-note",
             Self::Gb77142015Numeric => "http://www.zotero.org/styles/china-national-standard-gb-t-7714-2015-numeric",
+            Self::Gb77142025AuthorDate => "http://www.zotero.org/styles/china-national-standard-gb-t-7714-2025-author-date",
+            Self::Gb77142025Note => "http://www.zotero.org/styles/china-national-standard-gb-t-7714-2025-note",
+            Self::Gb77142025Numeric => "http://www.zotero.org/styles/china-national-standard-gb-t-7714-2025-numeric",
             Self::GostR7052008Numeric => "http://www.zotero.org/styles/gost-r-7-0-5-2008-numeric",
             Self::HarvardCiteThemRight => "http://www.zotero.org/styles/harvard-cite-them-right",
             Self::InstituteOfElectricalAndElectronicsEngineers => "http://www.zotero.org/styles/ieee",
@@ -1151,6 +1199,7 @@ impl ArchivedStyle {
             Self::Trends => "http://www.zotero.org/styles/trends-journals",
             Self::TurabianAuthorDate => "http://www.zotero.org/styles/chicago-author-date-17th-edition",
             Self::TurabianFullnote8 => "http://www.zotero.org/styles/chicago-notes-bibliography-subsequent-author-title-17th-edition",
+            Self::UnifiedStyleSheetForLinguistics => "http://www.zotero.org/styles/unified-style-sheet-for-linguistics",
         }
     }
 }

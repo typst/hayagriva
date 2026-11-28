@@ -130,6 +130,7 @@ struct SpeculativeItemRender<'a, T: EntryLike> {
     locale: Option<LocaleCode>,
     purpose: Option<CitePurpose>,
     collapse_verdict: Option<CollapseVerdict>,
+    style_uses_year_suffix_var: bool,
 }
 
 #[derive(Debug, PartialEq)]
@@ -276,6 +277,7 @@ impl<T: EntryLike + Hash + PartialEq + Eq + Debug> BibliographyDriver<'_, T> {
                     locale: item.locale.clone(),
                     purpose: item.purpose,
                     collapse_verdict: None,
+                    style_uses_year_suffix_var: uses_year_suffix_var(&style),
                 });
 
                 last_cite = Some(item);
@@ -981,8 +983,18 @@ fn disambiguate_names<F, T>(
                 // Adding a name would disambiguate, so lets add it
                 disambiguated.insert((d.cite_id, d.item_id));
 
-                // Only add given names here for "by-cite"; all other cases must take all names into account and must be handled elsewhere
-                if rule == Some(DisambiguationRule::ByCite) {
+                // By-cite may expand any name, the primary-name rules only
+                // the first. All-names rules need document-wide comparison.
+                let expand_idx = match rule {
+                    Some(DisambiguationRule::ByCite) => Some(i - 1),
+                    Some(
+                        DisambiguationRule::PrimaryName
+                        | DisambiguationRule::PrimaryNameWithInitials,
+                    ) if i == 1 => Some(0),
+                    _ => None,
+                };
+
+                if let Some(idx) = expand_idx {
                     let name_props_slot =
                         if let Some(DisambiguateState::NameDisambiguation(ndp)) =
                             changed_states.get(&(d.cite_id, d.item_id))
@@ -997,10 +1009,9 @@ fn disambiguate_names<F, T>(
                         };
                     if let Some(props) = name_props_slot {
                         let mut props = props.clone();
-                        if let Some(form) = props.get_form_mut(i - 1) {
-                            // Try to add a given name
-                            if disamb_cite_add_given_name(
-                                &d.names[i - 1],
+                        if let Some(form) = props.get_form_mut(idx)
+                            && disamb_cite_add_given_name(
+                                &d.names[idx],
                                 &group
                                     .iter()
                                     .filter(|i| {
@@ -1009,13 +1020,13 @@ fn disambiguate_names<F, T>(
                                     .flat_map(|i| &i.names)
                                     .collect::<Vec<_>>(),
                                 form,
-                            ) {
-                                changed_states.insert(
-                                    (d.cite_id, d.item_id),
-                                    DisambiguateState::NameDisambiguation(props),
-                                );
-                                disambiguated.insert((d.cite_id, d.item_id));
-                            }
+                            )
+                        {
+                            changed_states.insert(
+                                (d.cite_id, d.item_id),
+                                DisambiguateState::NameDisambiguation(props),
+                            );
+                            disambiguated.insert((d.cite_id, d.item_id));
                         }
                     }
                 }
@@ -1037,11 +1048,15 @@ fn disambiguate_names<F, T>(
                     };
                 if let Some(state) = name_props_slot {
                     let mut state = state.clone();
+                    let before = state.clone();
                     state.add_name(i);
-                    changed_states.insert(
-                        (d.cite_id, d.item_id),
-                        DisambiguateState::NameDisambiguation(state),
-                    );
+                    // Skip no-ops so other disambiguation methods still run.
+                    if state != before {
+                        changed_states.insert(
+                            (d.cite_id, d.item_id),
+                            DisambiguateState::NameDisambiguation(state),
+                        );
+                    }
                 }
             }
         }
@@ -1097,6 +1112,10 @@ fn disambiguate_year_suffix<F, T>(
     F: FnMut(&T, DisambiguateState),
 {
     if renders.iter().flat_map(|r| r.items.iter()).any(|i| {
+        if i.style_uses_year_suffix_var {
+            return true;
+        }
+
         let entry_has_date = i
             .entry
             .resolve_date_variable(DateVariable::Issued)
@@ -1697,7 +1716,10 @@ impl<'a> StyleContext<'a> {
                 None,
             ),
             style: self,
-            writing: WritingContext::new(self.csl.settings.options.clone()),
+            writing: WritingContext::new(
+                self.csl.settings.options.clone(),
+                self.lang_id(),
+            ),
             bibliography,
         }
     }
@@ -1720,7 +1742,10 @@ impl<'a> StyleContext<'a> {
                 None,
             ),
             style: self,
-            writing: WritingContext::new(self.csl.settings.options.clone()),
+            writing: WritingContext::new(
+                self.csl.settings.options.clone(),
+                self.lang_id(),
+            ),
             bibliography,
         }
     }
@@ -1976,6 +2001,14 @@ impl<'a> StyleContext<'a> {
         ctx.apply_suffix(&affixes, affix_loc);
 
         Some(ctx)
+    }
+
+    /// Return the language identifier to use for this style.
+    fn lang_id(&self) -> Option<LanguageIdentifier> {
+        self.locale_override
+            .clone()
+            .or_else(|| self.csl.default_locale.clone())
+            .and_then(|c| c.0.parse().ok())
     }
 
     /// Return the locale to use for this style.
@@ -2248,6 +2281,10 @@ pub(crate) struct WritingContext {
     checked_disambiguate: bool,
     /// Check whether this is the first date.
     first_date: bool,
+    /// Whether the most recently rendered date was the first date and was the
+    /// original date. The issued date that follows it belongs to the same
+    /// first date and must also be rendered when only the first date is shown.
+    original_was_first_date: bool,
     /// The disambiguation-relevant properties of the first `cs:name` element.
     /// This is `None` if no `cs:name` elements were rendered.
     first_name: Option<NameDisambiguationProperties>,
@@ -2285,6 +2322,7 @@ impl Default for WritingContext {
             suppressed_variables: RefCell::new(Vec::new()),
             checked_disambiguate: false,
             first_date: true,
+            original_was_first_date: false,
             first_name: None,
             format_stack: NonEmptyStack::default(),
             cases: NonEmptyStack::default(),
@@ -2297,9 +2335,14 @@ impl Default for WritingContext {
 }
 
 impl WritingContext {
-    fn new(options: InheritableNameOptions) -> Self {
+    fn new(options: InheritableNameOptions, lang: Option<LanguageIdentifier>) -> Self {
+        let mut buf = CaseFolder::default();
+        if let Some(lang) = lang {
+            buf.set_language(lang);
+        }
         Self {
             name_options: NonEmptyStack::new(options),
+            buf,
             ..Self::default()
         }
     }
@@ -2691,7 +2734,11 @@ impl<'a> SpeculativeCiteProperties<'a> {
             locator: None,
             citation_number: self.citation_number,
             ibid: self.ibid,
-            disambiguation: self.disambiguation.clone(),
+            // Name disambiguation applies to cites only.
+            disambiguation: match self.disambiguation.clone() {
+                DisambiguateState::NameDisambiguation(_) => DisambiguateState::None,
+                other => other,
+            },
             identifier_usage: self.identifier_usage,
         }
     }
@@ -2993,7 +3040,7 @@ impl<'a, T: EntryLike> Context<'a, T> {
 
     /// Add a string to the buffer.
     fn push_str(&mut self, s: &str) {
-        let s = self.do_pull_punctuation(s);
+        let mut s = self.do_pull_punctuation(s);
 
         self.writing.reconfigure();
 
@@ -3024,13 +3071,36 @@ impl<'a, T: EntryLike> Context<'a, T> {
             buf.truncate(buf.trim_end().len());
         }
 
-        // Do not print duplicate affixes.
+        // Handle affixes.
         if s.chars().all(|c| !c.is_alphabetic()) {
             let trimmed = s.trim_end();
-            if let Some(last) = last_buffer(&mut self.writing)
-                && let Some(strip) = last.strip_suffix(trimmed)
-            {
-                last.truncate(strip.len());
+            if let Some(last) = last_buffer(&mut self.writing) {
+                // Do not print duplicate affixes, e.g., "!!" -> "!"
+                if let Some(strip) = last.strip_suffix(trimmed) {
+                    last.truncate(strip.len());
+                } else if let Some(last_char) = last.chars().last()
+                    && let Some(next_char) = trimmed.chars().next()
+                {
+                    match (last_char, next_char) {
+                        ('!', '.')
+                        | ('!', ':')
+                        | ('?', '.')
+                        | ('?', ':')
+                        | (':', '.')
+                        | (';', ':')
+                        | (';', '.') => {
+                            // Keep first
+                            s = &s[1..];
+                        }
+                        (':', '!') | (':', '?') | (';', '!') | (';', '?') => {
+                            // Keep second
+                            last.truncate(last.len() - 1);
+                        }
+                        _ => {
+                            // Keep both
+                        }
+                    }
+                }
             }
         }
 
@@ -3502,6 +3572,52 @@ fn get_last_text(child: &mut ElemChild) -> Option<&mut String> {
             get_last_text(&mut children.0[0])
         }
         _ => None,
+    }
+}
+
+/// True iff the style uses the `year-suffix` variable in citations or bibliography. See #534.
+fn uses_year_suffix_var(style: &StyleContext) -> bool {
+    style
+        .csl
+        .citation
+        .layout
+        .elements
+        .iter()
+        .any(|e| has_year_suffix_var(e, style))
+}
+
+/// True iff the element `e` uses the `year-suffix` variable.
+fn has_year_suffix_var(e: &LayoutRenderingElement, style: &StyleContext) -> bool {
+    use citationberg::TextTarget;
+    match e {
+        LayoutRenderingElement::Text(Text {
+            target:
+                TextTarget::Variable {
+                    var: Variable::Standard(StandardVariable::YearSuffix),
+                    ..
+                },
+            ..
+        }) => true,
+        LayoutRenderingElement::Text(Text {
+            target: TextTarget::Macro { name }, ..
+        }) => style
+            .get_macro(name)
+            .map(|m| m.children.iter().any(|e| has_year_suffix_var(e, style)))
+            .unwrap_or(false),
+        LayoutRenderingElement::Group(Group { children, .. }) => {
+            children.iter().any(|e| has_year_suffix_var(e, style))
+        }
+        LayoutRenderingElement::Choose(Choose { if_, else_if, otherwise }) => {
+            if_.children.iter().any(|e| has_year_suffix_var(e, style))
+                || else_if
+                    .iter()
+                    .any(|ei| ei.children.iter().any(|e| has_year_suffix_var(e, style)))
+                || otherwise
+                    .as_ref()
+                    .map(|o| o.children.iter().any(|e| has_year_suffix_var(e, style)))
+                    .unwrap_or(false)
+        }
+        _ => false,
     }
 }
 

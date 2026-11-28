@@ -527,7 +527,7 @@ impl fmt::Display for ArchivalError {
 }
 
 /// IDs of CSL styles requested for archive inclusion.
-const STYLE_IDS: [&str; 82] = [
+const STYLE_IDS: [&str; 86] = [
     "http://typst.org/csl/alphanumeric",
     "http://www.zotero.org/styles/american-anthropological-association",
     "http://www.zotero.org/styles/american-chemical-society",
@@ -565,6 +565,9 @@ const STYLE_IDS: [&str; 82] = [
     "http://www.zotero.org/styles/china-national-standard-gb-t-7714-2015-author-date",
     "http://www.zotero.org/styles/china-national-standard-gb-t-7714-2015-note",
     "http://www.zotero.org/styles/china-national-standard-gb-t-7714-2015-numeric",
+    "http://www.zotero.org/styles/china-national-standard-gb-t-7714-2025-author-date",
+    "http://www.zotero.org/styles/china-national-standard-gb-t-7714-2025-note",
+    "http://www.zotero.org/styles/china-national-standard-gb-t-7714-2025-numeric",
     "http://www.zotero.org/styles/chinese-gb7714-2005-numeric",
     "http://www.zotero.org/styles/copernicus-publications",
     "http://www.zotero.org/styles/cse-citation-sequence-brackets-8th-edition",
@@ -612,6 +615,7 @@ const STYLE_IDS: [&str; 82] = [
     "http://www.zotero.org/styles/the-lancet",
     "http://www.zotero.org/styles/thieme-german",
     "http://www.zotero.org/styles/trends-journals",
+    "http://www.zotero.org/styles/unified-style-sheet-for-linguistics",
 ];
 
 /// Override for the name of a style.
@@ -639,25 +643,34 @@ impl Override {
     }
 }
 
-const OVERRIDES: [Override; 23] = [
+const OVERRIDES: [Override; 26] = [
     Override::alias("apa", "american-psychological-association", &["apa"]),
     Override::alias("bmj", "british-medical-journal", &["bmj"]),
-    Override::first(
-        "china-national-standard-gb-t-7714-2015-author-date",
-        "gb-7714-2015-author-date",
-    ),
     Override::alias(
         "chicago-notes-bibliography",
         "chicago-notes",
         &["chicago-fullnotes"],
     ),
     Override::first("chicago-shortened-notes-bibliography", "chicago-shortened-notes"),
+    Override::first("chinese-gb7714-2005-numeric", "gb-7714-2005-numeric"),
+    Override::first(
+        "china-national-standard-gb-t-7714-2015-author-date",
+        "gb-7714-2015-author-date",
+    ),
     Override::first("china-national-standard-gb-t-7714-2015-note", "gb-7714-2015-note"),
     Override::first(
         "china-national-standard-gb-t-7714-2015-numeric",
         "gb-7714-2015-numeric",
     ),
-    Override::first("chinese-gb7714-2005-numeric", "gb-7714-2005-numeric"),
+    Override::first(
+        "china-national-standard-gb-t-7714-2025-author-date",
+        "gb-7714-2025-author-date",
+    ),
+    Override::first("china-national-standard-gb-t-7714-2025-note", "gb-7714-2025-note"),
+    Override::first(
+        "china-national-standard-gb-t-7714-2025-numeric",
+        "gb-7714-2025-numeric",
+    ),
     Override::first(
         "deutsche-gesellschaft-fur-psychologie",
         "deutsche-gesellschaft-für-psychologie",
