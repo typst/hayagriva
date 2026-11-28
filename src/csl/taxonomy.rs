@@ -396,8 +396,10 @@ impl EntryLike for Entry {
                 .map(|e| e.url())
                 .map(|d| Cow::Owned(StringChunk::verbatim(d.to_string()).into())),
             StandardVariable::VolumeTitle => {
+                // An `Anthos` is not a volume of its parent `Anthology`: the
+                // parent is already its container-title, so returning it here
+                // would render the book title twice in styles like APA.
                 let selector = select!(
-                    (Anthos > ("p":Anthology)) |
                     (Entry  > ("p":*)) |
                     (* > ("p":Reference)) |
                     (Article > ("p":Proceedings))

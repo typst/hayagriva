@@ -1054,3 +1054,45 @@ fn no_author() {
         .unwrap();
     assert_eq!(buf, "(Definition and Objectives of Systems Development, 2016)");
 }
+
+#[test]
+fn incollection_title_not_duplicated() {
+    let style = ArchivedStyle::by_name("apa").unwrap().get();
+    let locales = locales();
+    let Style::Independent(style) = style else {
+        panic!("test has dependent style");
+    };
+
+    let lib = from_biblatex_str(
+        r#"@incollection{key,
+  title = {Section Title},
+  author = {Author, Test},
+  editor = {Editor, Test},
+  booktitle = {Book Title},
+  date = {2020},
+  publisher = {Publisher},
+}"#,
+    )
+    .unwrap();
+    let entry = lib.get("key").unwrap();
+
+    let mut driver: BibliographyDriver<'_, Entry> = BibliographyDriver::new();
+    driver.citation(CitationRequest::new(
+        vec![CitationItem::new(entry, None, None, false, None)],
+        &style,
+        None,
+        &locales,
+        Some(1),
+    ));
+
+    let rendered = driver.finish(BibliographyRequest::new(&style, None, &locales));
+    let mut buf = String::new();
+    rendered.bibliography.unwrap().items[0]
+        .content
+        .write_buf(&mut buf, hayagriva::BufWriteFormat::Plain)
+        .unwrap();
+    assert_eq!(
+        buf,
+        "Author, T. (2020). Section Title. In T. Editor (Ed.), Book Title. Publisher."
+    );
+}
