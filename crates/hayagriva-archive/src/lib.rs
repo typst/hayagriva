@@ -697,6 +697,9 @@ impl ArchivedStyle {
             Self::Gb77142015AuthorDate => include_bytes!("../archive/styles/china-national-standard-gb-t-7714-2015-author-date.cbor"),
             Self::Gb77142015Note => include_bytes!("../archive/styles/china-national-standard-gb-t-7714-2015-note.cbor"),
             Self::Gb77142015Numeric => include_bytes!("../archive/styles/china-national-standard-gb-t-7714-2015-numeric.cbor"),
+            Self::Gb77142025AuthorDate => include_bytes!("../archive/styles/china-national-standard-gb-t-7714-2025-author-date.cbor"),
+            Self::Gb77142025Note => include_bytes!("../archive/styles/china-national-standard-gb-t-7714-2025-note.cbor"),
+            Self::Gb77142025Numeric => include_bytes!("../archive/styles/china-national-standard-gb-t-7714-2025-numeric.cbor"),
             Self::GostR7052008Numeric => include_bytes!("../archive/styles/gost-r-7-0-5-2008-numeric.cbor"),
             Self::HarvardCiteThemRight => include_bytes!("../archive/styles/harvard-cite-them-right.cbor"),
             Self::InstituteOfElectricalAndElectronicsEngineers => include_bytes!("../archive/styles/ieee.cbor"),
@@ -733,7 +736,7 @@ impl ArchivedStyle {
             Self::Trends => include_bytes!("../archive/styles/trends-journals.cbor"),
             Self::TurabianAuthorDate => include_bytes!("../archive/styles/chicago-author-date-17th-edition.cbor"),
             Self::TurabianFullnote8 => include_bytes!("../archive/styles/chicago-notes-bibliography-subsequent-author-title-17th-edition.cbor"),
-            _ => todo!()
+            Self::UnifiedStyleSheetForLinguistics => include_bytes!("../archive/styles/unified-style-sheet-for-linguistics.cbor"),
         }
     }
 
