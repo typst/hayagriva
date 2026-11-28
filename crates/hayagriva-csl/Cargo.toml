@@ -18,11 +18,10 @@ keywords = [
 
 [dependencies]
 citationberg = { workspace = true }
-indexmap = { workspace = true }
-icu_collator = "2.2.0"
-icu_locale = "2.2.0"
 hayagriva-core = { workspace = true }
-unic-langid = { workspace = true }
+indexmap = { workspace = true }
+icu_collator = "2.4.0"
+icu_locale = "2.4.0"
 
 [dev-dependencies]
 hayagriva-format = { workspace = true }

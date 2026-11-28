@@ -226,7 +226,7 @@ impl TryFrom<&tex::Entry> for Entry {
             }
         }
 
-        if let Ok(a) = entry.author().map(|a| a.iter().map(Into::into).collect()) {
+        if let Ok(a) = entry.author().map(|a| a.iter().map(person).collect()) {
             item.set_authors(a);
         }
 
@@ -343,7 +343,9 @@ impl TryFrom<&tex::Entry> for Entry {
                 entry.entry_type,
                 tex::EntryType::Article | tex::EntryType::Unknown(_)
             ) {
-                if let Some(title) = map_res(entry.journal_title())?.map(Into::into) {
+                if let Some(title) =
+                    map_res(entry.journal_title())?.map(chunks_to_fmt_str)
+                {
                     parent.set_title(title);
                 }
             } else if let Some(title) =

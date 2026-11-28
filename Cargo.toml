@@ -20,14 +20,12 @@ ciborium = { version = "0.2.1" }
 citationberg = "0.7.0"
 indexmap = { version = "2.0.2", features = ["serde"] }
 hayagriva-archive = { path = "crates/hayagriva-archive" }
-hayagriva-cli = { path = "crates/hayagriva-cli" }
 hayagriva-core = { path = "crates/hayagriva-core" }
 hayagriva-csl = { path = "crates/hayagriva-csl" }
 hayagriva-csl-json = { path = "crates/hayagriva-csl-json" }
 hayagriva-format = { path = "crates/hayagriva-format" }
 serde = { version = "1", features = ["derive"] }
 thiserror = "2.0.16"
-unic-langid = { version = "0.9.6", features = ["serde"] }
 unicode-segmentation = "1.6.0"
 unscanny = "0.1.0"
 url = { version = "2.4", features = ["serde"] }

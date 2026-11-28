@@ -1,11 +1,10 @@
 //! Language-dependant string transformations.
 
-use std::{fmt::Write, mem};
-
-use icu_casemap::{CaseMapper, CaseMapperBorrowed};
-use icu_locale::LanguageIdentifier;
+use std::{borrow::Cow, fmt::Write, mem};
 
 use citationberg::TextCase;
+use icu_casemap::{CaseMapper, CaseMapperBorrowed};
+use icu_locale::LanguageIdentifier;
 
 use crate::types::{FoldableKind, FoldableStringChunk};
 
@@ -788,6 +787,8 @@ pub(crate) fn is_cjk(c: char) -> bool {
 mod tests {
     use icu_locale::langid;
 
+    use crate::FormatString;
+
     use super::*;
 
     #[test]
@@ -1142,17 +1143,7 @@ mod tests {
 
     #[test]
     fn issue_558() {
-        let lib = crate::io::from_yaml_str(
-            r#"
-lead:
-  type: book
-  title: '{NASA} missions today'
-  author: Doe, Jane
-  date: 2025"#,
-        )
-        .unwrap();
-        let lead = lib.get("lead").unwrap();
-        let title = lead.title().unwrap();
+        let title: FormatString = "{NASA} missions today".parse().unwrap();
         assert_eq!("NASA missions today", format!("{}", title));
         let title_case = TitleCase::new();
         let res = title.format_title_case(title_case);
