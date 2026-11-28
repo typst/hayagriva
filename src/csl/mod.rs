@@ -2225,6 +2225,10 @@ pub(crate) struct WritingContext {
     checked_disambiguate: bool,
     /// Check whether this is the first date.
     first_date: bool,
+    /// Whether the most recently rendered date was the first date and was the
+    /// original date. The issued date that follows it belongs to the same
+    /// first date and must also be rendered when only the first date is shown.
+    original_was_first_date: bool,
     /// The disambiguation-relevant properties of the first `cs:name` element.
     /// This is `None` if no `cs:name` elements were rendered.
     first_name: Option<NameDisambiguationProperties>,
@@ -2262,6 +2266,7 @@ impl Default for WritingContext {
             suppressed_variables: RefCell::new(Vec::new()),
             checked_disambiguate: false,
             first_date: true,
+            original_was_first_date: false,
             first_name: None,
             format_stack: NonEmptyStack::default(),
             cases: NonEmptyStack::default(),
