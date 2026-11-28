@@ -271,12 +271,9 @@ impl<T: EntryLike + Hash + PartialEq + Eq + Debug> BibliographyDriver<'_, T> {
                 }
 
                 // 2c. Disambiguate by year-suffix.
-                disambiguate_year_suffix(
-                    &res,
-                    group,
-                    &citation_number,
-                    |entry, state| mark(&mut rerender, entry, state),
-                );
+                disambiguate_year_suffix(&res, group, citation_number, |entry, state| {
+                    mark(&mut rerender, entry, state)
+                });
             }
 
             if rerender.is_empty() {
