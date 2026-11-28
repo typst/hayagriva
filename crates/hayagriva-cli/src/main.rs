@@ -1218,4 +1218,188 @@ AAAnonymous_AventureMortevielle_1987:
             &Numeric::new(100)
         );
     }
+
+    #[test]
+    /// See https://github.com/typst/hayagriva/issues/470
+    fn issue_470() {
+        let bibtex = r#"@article{alpha,
+            author = {Smith, Alice and Brown, Chris and Davis, Emily},
+            title = {Alpha},
+            journaltitle = {Journal of Examples},
+            date = {2020},
+            volume = {1},
+            pages = {1--10}
+        }
+
+        @article{beta,
+            author = {Smith, Bob and Evans, Frank and Green, Grace},
+            title = {Beta},
+            journaltitle = {Journal of Examples},
+            date = {2020},
+            volume = {2},
+            pages = {11--20}
+        }"#;
+
+        let library = crate::io::from_biblatex_str(bibtex).unwrap();
+        let apa =
+            hayagriva_archive::ArchivedStyle::AmericanPsychologicalAssociation.get();
+        let citationberg::Style::Independent(apa) = apa else { unreachable!() };
+        let locales = hayagriva_archive::locales();
+
+        let mut driver = BibliographyDriver::new();
+        for key in ["alpha", "beta"] {
+            driver.citation(CitationRequest::new(
+                vec![CitationItem::with_entry(library.get(key).unwrap())],
+                &apa,
+                None,
+                &locales,
+                None,
+            ));
+        }
+
+        let rendered = driver.finish(BibliographyRequest::new(&apa, None, &locales));
+
+        let mut cites = Vec::new();
+        for citation in &rendered.citations {
+            let mut buf = String::new();
+            citation.citation.write_buf(&mut buf, BufWriteFormat::Plain).unwrap();
+            cites.push(buf);
+        }
+
+        // Cites of ambiguous entries must be disambiguated with initials.
+        assert_eq!(cites[0], "(A. Smith et al., 2020)");
+        assert_eq!(cites[1], "(B. Smith et al., 2020)");
+
+        let bib = &rendered.bibliography.as_ref().unwrap().items;
+        let mut output = String::new();
+        for item in bib {
+            item.content.write_buf(&mut output, BufWriteFormat::Plain).unwrap();
+            output.push('\n');
+        }
+
+        // The bibliography must keep the full author lists.
+        assert_eq!(
+            output,
+            "Smith, A., Brown, C., & Davis, E. (2020). Alpha. Journal of Examples, 1, 1–10.\n\
+             Smith, B., Evans, F., & Green, G. (2020). Beta. Journal of Examples, 2, 11–20.\n"
+        );
+    }
+
+    #[test]
+    /// See https://github.com/typst/hayagriva/issues/530
+    fn issue_530() {
+        let bibtex = r#"@misc{a1,
+                title={One},
+                author={{Same Org}}
+            }
+
+            @misc{a2,
+                title={Two},
+                author={{Same Org}}
+            }"#;
+
+        let library = crate::io::from_biblatex_str(bibtex).unwrap();
+        let a1 = library.get("a1").unwrap();
+        let a2 = library.get("a2").unwrap();
+        let apa =
+            hayagriva_archive::ArchivedStyle::AmericanPsychologicalAssociation.get();
+        let citationberg::Style::Independent(apa) = apa else { unreachable!() };
+
+        let locales = hayagriva_archive::locales();
+
+        let mut driver = BibliographyDriver::new();
+
+        driver.citation(CitationRequest::new(
+            vec![CitationItem::new(a1, None, Some(LocaleCode::en_us()), false, None)],
+            &apa,
+            Some(LocaleCode::en_us()),
+            &locales,
+            None,
+        ));
+        driver.citation(CitationRequest::new(
+            vec![CitationItem::new(a2, None, Some(LocaleCode::en_us()), false, None)],
+            &apa,
+            Some(LocaleCode::en_us()),
+            &locales,
+            None,
+        ));
+        driver.citation(CitationRequest::new(
+            vec![
+                CitationItem::new(a1, None, Some(LocaleCode::en_us()), false, None),
+                CitationItem::new(a2, None, Some(LocaleCode::en_us()), false, None),
+            ],
+            &apa,
+            Some(LocaleCode::en_us()),
+            &locales,
+            None,
+        ));
+
+        let finished = driver.finish(BibliographyRequest {
+            style: &apa,
+            locale: Some(LocaleCode::en_us()),
+            locale_files: &locales,
+        });
+
+        let mut c1 = String::new();
+        let mut c2 = String::new();
+        let mut c3 = String::new();
+
+        finished.citations[0]
+            .citation
+            .write_buf(&mut c1, BufWriteFormat::Plain)
+            .unwrap();
+        finished.citations[1]
+            .citation
+            .write_buf(&mut c2, BufWriteFormat::Plain)
+            .unwrap();
+        finished.citations[2]
+            .citation
+            .write_buf(&mut c3, BufWriteFormat::Plain)
+            .unwrap();
+
+        assert_eq!(c1, "(Same Org, n.d.-a)");
+        assert_eq!(c2, "(Same Org, n.d.-b)");
+        assert_eq!(c3, "(Same Org, n.d.-a; n.d.-b)");
+    }
+
+    #[test]
+    fn issue_552() {
+        let bibtex = r#"@article{cdx2019,
+            author = {Doe, Jane},
+            title = {CDX digest not accurately capturing duplicates?},
+            journal = {Journal of Web Archiving},
+            year = {2019}
+        }"#;
+
+        let library = crate::io::from_biblatex_str(bibtex).unwrap();
+        let style =
+            hayagriva_archive::ArchivedStyle::AmericanPsychologicalAssociation.get();
+        let citationberg::Style::Independent(style) = style else { unreachable!() };
+
+        let mut driver = BibliographyDriver::new();
+        let entry = library.iter().next().unwrap();
+        let locales = hayagriva_archive::locales();
+
+        driver.citation(CitationRequest::new(
+            vec![CitationItem::new(entry, None, Some(LocaleCode::en_us()), false, None)],
+            &style,
+            Some(LocaleCode::en_us()),
+            &locales,
+            None,
+        ));
+
+        let fin = driver.finish(BibliographyRequest::new(
+            &style,
+            Some(LocaleCode::en_us()),
+            &locales,
+        ));
+        let Some(bib) = fin.bibliography else { unreachable!() };
+        let mut s = String::new();
+        bib.items[0].content.write_buf(&mut s, BufWriteFormat::Plain).unwrap();
+
+        assert_eq!(
+            "Doe, J. (2019). CDX digest not accurately capturing duplicates? Journal of Web Archiving.",
+            s
+        );
+    }
 }

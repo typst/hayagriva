@@ -49,6 +49,18 @@ fn person(person: &tex::Person) -> Person {
         if !part.is_empty() { Some(part.to_string()) } else { None }
     }
 
+    // `useprefix=true` makes the prefix part of the family name.
+    if person.use_prefix == Some(true) && !person.prefix.is_empty() {
+        return Person {
+            name: format!("{} {}", person.prefix, person.name),
+            given_name: optional(&person.given_name),
+            prefix: None,
+            suffix: optional(&person.suffix),
+            comma_suffix: false,
+            alias: None,
+        };
+    }
+
     Person {
         name: person.name.clone(),
         given_name: optional(&person.given_name),
