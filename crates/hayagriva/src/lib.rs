@@ -136,6 +136,7 @@ return `Some` even if no sub-entry was bound / if the hash map is empty.
 */
 
 pub use citationberg;
+#[cfg(feature = "archive")]
 pub use hayagriva_archive as archive;
 pub use hayagriva_core as core;
 pub use hayagriva_csl as csl;
@@ -143,6 +144,9 @@ pub use hayagriva_csl as csl;
 pub use hayagriva_csl_json as csl_json;
 pub use hayagriva_format as format;
 
+// Some imports are only used for the archive tests, but conditional imports
+// are very verbose.
+#[cfg_attr(not(feature = "archive"), allow(unused_imports))]
 #[cfg(test)]
 mod tests {
     use std::{borrow::Cow, fs, path::Path, sync::Arc};
@@ -394,6 +398,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "archive")]
     #[test]
     fn test_alphanumeric_disambiguation() {
         let bibtex = r#"@article{chenTransMorphTransformerUnsupervised2021,
@@ -447,6 +452,7 @@ mod tests {
         assert_eq!(c2, "[Che+21b]");
     }
 
+    #[cfg(feature = "archive")]
     #[test]
     /// See https://github.com/typst/hayagriva/issues/243
     fn issue_243() {
@@ -515,6 +521,7 @@ mod tests {
         assert_eq!(c2, "Brady & Collier (2010)");
     }
 
+    #[cfg(feature = "archive")]
     #[test]
     /// See https://github.com/typst/hayagriva/issues/48
     fn issue_48() {
@@ -585,6 +592,7 @@ mod tests {
         assert_eq!(c3, "[Che+21a]");
     }
 
+    #[cfg(feature = "archive")]
     #[test]
     fn issue_347() {
         let bibtex = r#"@book{pratchett96,
@@ -618,6 +626,7 @@ mod tests {
         assert_eq!(output, "Pratchett");
     }
 
+    #[cfg(feature = "archive")]
     #[test]
     /// A webpage with only a year (no month/day) as its issued date must not render a dangling delimiter before the (empty) month/day part.
     ///
@@ -671,6 +680,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "archive")]
     #[test]
     fn ibid_handling_with_deutsche_sprache_csl() {
         let bibtex = r#"@book{ITEM,
@@ -743,6 +753,7 @@ AAAnonymous_AventureMortevielle_1987:
         );
     }
 
+    #[cfg(feature = "archive")]
     #[test]
     /// See https://github.com/typst/hayagriva/issues/470
     fn issue_470() {
@@ -809,6 +820,7 @@ AAAnonymous_AventureMortevielle_1987:
         );
     }
 
+    #[cfg(feature = "archive")]
     #[test]
     /// See https://github.com/typst/hayagriva/issues/530
     fn issue_530() {
@@ -886,6 +898,7 @@ AAAnonymous_AventureMortevielle_1987:
         assert_eq!(c3, "(Same Org, n.d.-a; n.d.-b)");
     }
 
+    #[cfg(feature = "archive")]
     #[test]
     fn issue_552() {
         let bibtex = r#"@article{cdx2019,
