@@ -1,0 +1,23 @@
+[package]
+name = "hayagriva"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+
+[features]
+default = ["biblatex", "archive"]
+archive = ["dep:hayagriva-archive"]
+biblatex = ["hayagriva-format/biblatex"]
+csl-json = ["citationberg/json", "dep:hayagriva-csl-json"]
+
+[dependencies]
+citationberg.workspace = true
+hayagriva-archive = { workspace = true, optional = true }
+hayagriva-core.workspace = true
+hayagriva-format.workspace = true
+hayagriva-csl.workspace = true
+hayagriva-csl-json = { workspace = true, optional = true }
