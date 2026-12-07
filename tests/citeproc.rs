@@ -1054,3 +1054,60 @@ fn no_author() {
         .unwrap();
     assert_eq!(buf, "(Definition and Objectives of Systems Development, 2016)");
 }
+
+#[test]
+fn author_cites_different_years_no_year_suffix() {
+    let style = ArchivedStyle::by_name("chicago-author-date").unwrap().get();
+    let locales = locales();
+    let Style::Independent(style) = style else {
+        panic!("test has dependent style");
+    };
+
+    let lib = from_biblatex_str(
+        r#"
+        @thesis{carlson1977,
+          title = {Reference to Kinds in English},
+          author = {Carlson, Gregory Norman},
+          date = {1977},
+        }
+
+        @article{carlson2003,
+          title = {Weak Indefinites},
+          author = {Carlson, Gregory Norman},
+          date = {2003-07-17},
+        }
+        "#,
+    )
+    .unwrap();
+    let first = lib.get("carlson1977").unwrap();
+    let second = lib.get("carlson2003").unwrap();
+
+    let mut driver: BibliographyDriver<'_, Entry> = BibliographyDriver::new();
+    for (entry, purpose) in [
+        (first, Some(CitePurpose::Author)),
+        (second, Some(CitePurpose::Author)),
+        (first, Some(CitePurpose::Prose)),
+    ] {
+        driver.citation(CitationRequest::new(
+            vec![CitationItem::new(entry, None, None, false, purpose)],
+            &style,
+            None,
+            &locales,
+            Some(1),
+        ));
+    }
+
+    let rendered = driver.finish(BibliographyRequest::new(&style, None, &locales));
+    let render = |i: usize| {
+        let mut buf = String::new();
+        rendered.citations[i]
+            .citation
+            .write_buf(&mut buf, hayagriva::BufWriteFormat::Plain)
+            .unwrap();
+        buf
+    };
+
+    assert_eq!(render(0), "Carlson");
+    assert_eq!(render(1), "Carlson");
+    assert_eq!(render(2), "Carlson (1977)");
+}

@@ -1055,8 +1055,11 @@ fn disambiguate_year_suffix<F, T>(
     T: EntryLike + PartialEq,
     F: FnMut(&T, DisambiguateState),
 {
-    if renders.iter().flat_map(|r| r.items.iter()).any(|i| {
-        if i.style_uses_year_suffix_var {
+    if group.iter().any(|&(cite_idx, item_idx)| {
+        let i = &renders[cite_idx].items[item_idx];
+        // An author-only cite never shows the year, so a year suffix cannot
+        // help it.
+        if i.style_uses_year_suffix_var && i.purpose != Some(CitePurpose::Author) {
             return true;
         }
 
