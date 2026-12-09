@@ -271,7 +271,7 @@ impl<T: EntryLike + Hash + PartialEq + Eq + Debug> BibliographyDriver<'_, T> {
                 }
 
                 // 2c. Disambiguate by year-suffix.
-                disambiguate_year_suffix(&res, group, |entry, state| {
+                disambiguate_year_suffix(&res, group, citation_number, |entry, state| {
                     mark(&mut rerender, entry, state)
                 });
             }
@@ -1047,13 +1047,15 @@ fn disambiguate_with_choose<F, T>(
 }
 
 /// Mark qualifying entries for disambiguation with year suffixes.
-fn disambiguate_year_suffix<F, T>(
+fn disambiguate_year_suffix<F, T, N>(
     renders: &[SpeculativeCiteRender<'_, '_, T>],
     group: &AmbiguousGroup,
+    order: N,
     mut mark: F,
 ) where
     T: EntryLike + PartialEq,
     F: FnMut(&T, DisambiguateState),
+    N: Fn(&T) -> usize,
 {
     if renders.iter().flat_map(|r| r.items.iter()).any(|i| {
         if i.style_uses_year_suffix_var {
@@ -1099,7 +1101,8 @@ fn disambiguate_year_suffix<F, T>(
             }
         }
 
-        // Assign year suffixes.
+        // Assign year suffixes in bibliography order.
+        entries.sort_by_key(|entry| order(*entry));
         for (i, entry) in entries.into_iter().enumerate() {
             mark(entry, DisambiguateState::YearSuffix(i as u8));
         }

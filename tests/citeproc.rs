@@ -1054,3 +1054,68 @@ fn no_author() {
         .unwrap();
     assert_eq!(buf, "(Definition and Objectives of Systems Development, 2016)");
 }
+
+#[test]
+fn disambiguation_year_suffix_follows_bibliography_order() {
+    let style = ArchivedStyle::by_name("apa").unwrap().get();
+    let locales = locales();
+    let Style::Independent(style) = style else {
+        panic!("test has dependent style");
+    };
+
+    let lib = hayagriva::io::from_yaml_str(
+        r#"
+        test3:
+          type: misc
+          author: Author
+          title: Title 3
+          date: 2025-01-01
+        test1:
+          type: misc
+          author: Author
+          title: Title 1
+          date: 2025-01-01
+        test2:
+          type: misc
+          author: Author
+          title: Title 2
+          date: 2025-01-01
+        "#,
+    )
+    .unwrap();
+
+    let mut driver: BibliographyDriver<'_, Entry> = BibliographyDriver::new();
+    driver.citation(CitationRequest::new(
+        lib.iter()
+            .map(|e| CitationItem::new(e, None, None, false, None))
+            .collect(),
+        &style,
+        None,
+        &locales,
+        Some(1),
+    ));
+
+    let rendered = driver.finish(BibliographyRequest::new(&style, None, &locales));
+    let items: Vec<String> = rendered
+        .bibliography
+        .unwrap()
+        .items
+        .iter()
+        .map(|item| {
+            let mut buf = String::new();
+            item.content
+                .write_buf(&mut buf, hayagriva::BufWriteFormat::Plain)
+                .unwrap();
+            buf
+        })
+        .collect();
+
+    assert_eq!(
+        items,
+        vec![
+            "Author. (2025a, January 1). Title 1.",
+            "Author. (2025b, January 1). Title 2.",
+            "Author. (2025c, January 1). Title 3.",
+        ]
+    );
+}
