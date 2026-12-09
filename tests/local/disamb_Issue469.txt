@@ -1,0 +1,120 @@
+>>===== MODE =====>>
+citation
+<<===== MODE =====<<
+
+From Hayagriva#469
+
+>>===== RESULT =====>>
+(Smith, 2020b; Smith, 2020a; Smith, 2020c)
+<<===== RESULT =====<<
+
+>>===== CITATION-ITEMS =====>>
+[
+    [
+        {
+            "id": "Y"
+        },
+        {
+            "id": "X"
+        },
+        {
+            "id": "Z"
+        }
+    ]
+]
+<<===== CITATION-ITEMS =====<<
+
+
+>>===== CSL =====>>
+<style
+      xmlns="http://purl.org/net/xbiblio/csl"
+      class="note"
+      version="1.0">
+  <info>
+    <id />
+    <title />
+    <updated>2009-08-10T04:49:00+09:00</updated>
+  </info>
+  <citation disambiguate-add-year-suffix="true">
+    <layout delimiter="; " prefix="(" suffix=")">
+      <group delimiter=", ">
+        <names variable="author">
+        </names>
+        <date variable="issued">
+          <date-part name="year"/>
+        </date>
+      </group>
+    </layout>
+  </citation>
+  <bibliography>
+    <sort>
+      <key variable="title"/>
+    </sort>
+    <layout>
+      <text variable="title"/>
+    </layout>
+  </bibliography>
+</style>
+<<===== CSL =====<<
+
+
+>>===== INPUT =====>>
+[
+    {
+        "id": "X",
+        "title": "X",
+        "author": [
+            {
+                "family": "Smith"
+            }
+        ],
+        "type": "book",
+        "issued": {
+            "date-parts": [
+                [
+                  2020
+                ]
+            ]
+        }
+    },
+    {
+        "id": "Y",
+        "title": "Y",
+        "author": [
+            {
+                "family": "Smith"
+            }
+        ],
+        "type": "book",
+        "issued": {
+            "date-parts": [
+                [
+                  2020
+                ]
+            ]
+        }
+    },
+    {
+        "id": "Z",
+        "title": "Z",
+        "author": [
+            {
+                "family": "Smith"
+            }
+        ],
+        "type": "book",
+        "issued": {
+            "date-parts": [
+                [
+                  2020
+                ]
+            ]
+        }
+    }
+]
+<<===== INPUT =====<<
+
+
+>>===== VERSION =====>>
+1.0
+<<===== VERSION =====<<
