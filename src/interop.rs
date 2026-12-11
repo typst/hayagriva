@@ -344,7 +344,19 @@ impl TryFrom<&tex::Entry> for Entry {
             }
         }
 
-        // NOTE: Ignoring subtitle and titleaddon for now
+        // Follow Zotero: First add `titleaddon` then `subtitle`. Both are added after a `. `
+        if let Some(addon) = map_res(entry.title_addon())?.map(Into::into) {
+            let mut title = item.title.clone().unwrap_or(FormatString::default());
+            title.value.push_str(". ", ChunkKind::Normal);
+            title.value.extend(addon);
+            item.set_title(title);
+        }
+        if let Some(subtitle) = map_res(entry.subtitle())?.map(Into::into) {
+            let mut title = item.title.clone().unwrap_or(FormatString::default());
+            title.value.push_str(". ", ChunkKind::Normal);
+            title.value.extend(subtitle);
+            item.set_title(title);
+        }
 
         if let Some(parent) = mv(&mut item, parent, mv_parent)
             && let Some(title) = map_res(entry.main_title())?.map(Into::into)
@@ -1032,6 +1044,48 @@ mod tests {
         assert_eq!(
             "technical report",
             format!("{}", bib.get("d").unwrap().genre().unwrap())
+        );
+    }
+
+    #[test]
+    fn issue_557() {
+        let bib = crate::io::from_biblatex_str(r#"
+@book{a,
+  title = {The Art of Computer Systems Performance Analysis},
+  subtitle = {Techniques for Experimental Design, Measurement, Simulation, and Modeling},
+  author = {Jain, Raj},
+  publisher = {Wiley},
+  location = {New York},
+  date = {1991},
+}
+@book{b,
+  title = {The Art of Computer Systems Performance Analysis},
+  titleaddon = {Techniques for Experimental Design, Measurement, Simulation, and Modeling},
+  author = {Jain, Raj},
+  publisher = {Wiley},
+  location = {New York},
+  date = {1991},
+}
+@book{c,
+  title = {The Art of Computer Systems Performance Analysis},
+  subtitle = {Another Title},
+  titleaddon = {Techniques for Experimental Design, Measurement, Simulation, and Modeling},
+  author = {Jain, Raj},
+  publisher = {Wiley},
+  location = {New York},
+  date = {1991},
+}"#).unwrap();
+        assert_eq!(
+            "The Art of Computer Systems Performance Analysis. Techniques for Experimental Design, Measurement, Simulation, and Modeling",
+            format!("{}", bib.get("a").unwrap().title().unwrap())
+        );
+        assert_eq!(
+            "The Art of Computer Systems Performance Analysis. Techniques for Experimental Design, Measurement, Simulation, and Modeling",
+            format!("{}", bib.get("b").unwrap().title().unwrap())
+        );
+        assert_eq!(
+            "The Art of Computer Systems Performance Analysis. Techniques for Experimental Design, Measurement, Simulation, and Modeling. Another Title",
+            format!("{}", bib.get("c").unwrap().title().unwrap())
         );
     }
 }
