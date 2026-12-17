@@ -21,6 +21,7 @@ use citationberg::{
     TermForm, Text, ToAffixes, ToFormatting, taxonomy as csl_taxonomy,
 };
 use citationberg::{DateForm, LongShortForm, OrdinalLookup, TextCase};
+use icu_locale::LanguageIdentifier;
 use indexmap::IndexSet;
 
 use crate::csl::elem::{NonEmptyStack, simplify_children};
@@ -1659,7 +1660,10 @@ impl<'a> StyleContext<'a> {
                 None,
             ),
             style: self,
-            writing: WritingContext::new(self.csl.settings.options.clone()),
+            writing: WritingContext::new(
+                self.csl.settings.options.clone(),
+                self.lang_id(),
+            ),
             bibliography,
         }
     }
@@ -1682,7 +1686,10 @@ impl<'a> StyleContext<'a> {
                 None,
             ),
             style: self,
-            writing: WritingContext::new(self.csl.settings.options.clone()),
+            writing: WritingContext::new(
+                self.csl.settings.options.clone(),
+                self.lang_id(),
+            ),
             bibliography,
         }
     }
@@ -1938,6 +1945,14 @@ impl<'a> StyleContext<'a> {
         ctx.apply_suffix(&affixes, affix_loc);
 
         Some(ctx)
+    }
+
+    /// Return the language identifier to use for this style.
+    fn lang_id(&self) -> Option<LanguageIdentifier> {
+        self.locale_override
+            .clone()
+            .or_else(|| self.csl.default_locale.clone())
+            .and_then(|c| c.0.parse().ok())
     }
 
     /// Return the locale to use for this style.
@@ -2210,6 +2225,10 @@ pub(crate) struct WritingContext {
     checked_disambiguate: bool,
     /// Check whether this is the first date.
     first_date: bool,
+    /// Whether the most recently rendered date was the first date and was the
+    /// original date. The issued date that follows it belongs to the same
+    /// first date and must also be rendered when only the first date is shown.
+    original_was_first_date: bool,
     /// The disambiguation-relevant properties of the first `cs:name` element.
     /// This is `None` if no `cs:name` elements were rendered.
     first_name: Option<NameDisambiguationProperties>,
@@ -2247,6 +2266,7 @@ impl Default for WritingContext {
             suppressed_variables: RefCell::new(Vec::new()),
             checked_disambiguate: false,
             first_date: true,
+            original_was_first_date: false,
             first_name: None,
             format_stack: NonEmptyStack::default(),
             cases: NonEmptyStack::default(),
@@ -2259,9 +2279,14 @@ impl Default for WritingContext {
 }
 
 impl WritingContext {
-    fn new(options: InheritableNameOptions) -> Self {
+    fn new(options: InheritableNameOptions, lang: Option<LanguageIdentifier>) -> Self {
+        let mut buf = CaseFolder::default();
+        if let Some(lang) = lang {
+            buf.set_language(lang);
+        }
         Self {
             name_options: NonEmptyStack::new(options),
+            buf,
             ..Self::default()
         }
     }
@@ -2955,7 +2980,7 @@ impl<'a, T: EntryLike> Context<'a, T> {
 
     /// Add a string to the buffer.
     fn push_str(&mut self, s: &str) {
-        let s = self.do_pull_punctuation(s);
+        let mut s = self.do_pull_punctuation(s);
 
         self.writing.reconfigure();
 
@@ -2986,13 +3011,36 @@ impl<'a, T: EntryLike> Context<'a, T> {
             buf.truncate(buf.trim_end().len());
         }
 
-        // Do not print duplicate affixes.
+        // Handle affixes.
         if s.chars().all(|c| !c.is_alphabetic()) {
             let trimmed = s.trim_end();
-            if let Some(last) = last_buffer(&mut self.writing)
-                && let Some(strip) = last.strip_suffix(trimmed)
-            {
-                last.truncate(strip.len());
+            if let Some(last) = last_buffer(&mut self.writing) {
+                // Do not print duplicate affixes, e.g., "!!" -> "!"
+                if let Some(strip) = last.strip_suffix(trimmed) {
+                    last.truncate(strip.len());
+                } else if let Some(last_char) = last.chars().last()
+                    && let Some(next_char) = trimmed.chars().next()
+                {
+                    match (last_char, next_char) {
+                        ('!', '.')
+                        | ('!', ':')
+                        | ('?', '.')
+                        | ('?', ':')
+                        | (':', '.')
+                        | (';', ':')
+                        | (';', '.') => {
+                            // Keep first
+                            s = &s[1..];
+                        }
+                        (':', '!') | (':', '?') | (';', '!') | (';', '?') => {
+                            // Keep second
+                            last.truncate(last.len() - 1);
+                        }
+                        _ => {
+                            // Keep both
+                        }
+                    }
+                }
             }
         }
 
@@ -4243,5 +4291,45 @@ mod tests {
             .collect::<Vec<_>>();
 
         assert_eq!(actual, ["(33)", "()", "(34)"]);
+    }
+
+    #[test]
+    fn issue_552() {
+        let bibtex = r#"@article{cdx2019,
+            author = {Doe, Jane},
+            title = {CDX digest not accurately capturing duplicates?},
+            journal = {Journal of Web Archiving},
+            year = {2019}
+        }"#;
+
+        let library = crate::io::from_biblatex_str(bibtex).unwrap();
+        let style = archive::ArchivedStyle::AmericanPsychologicalAssociation.get();
+        let citationberg::Style::Independent(style) = style else { unreachable!() };
+
+        let mut driver = BibliographyDriver::new();
+        let entry = library.iter().next().unwrap();
+        let locales = archive::locales();
+
+        driver.citation(CitationRequest::new(
+            vec![CitationItem::new(entry, None, Some(LocaleCode::en_us()), false, None)],
+            &style,
+            Some(LocaleCode::en_us()),
+            &locales,
+            None,
+        ));
+
+        let fin = driver.finish(BibliographyRequest::new(
+            &style,
+            Some(LocaleCode::en_us()),
+            &locales,
+        ));
+        let Some(bib) = fin.bibliography else { unreachable!() };
+        let mut s = String::new();
+        bib.items[0].content.write_buf(&mut s, BufWriteFormat::Plain).unwrap();
+
+        assert_eq!(
+            "Doe, J. (2019). CDX digest not accurately capturing duplicates? Journal of Web Archiving.",
+            s
+        );
     }
 }
