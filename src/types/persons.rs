@@ -262,77 +262,41 @@ impl Person {
             return Ok(());
         };
 
-        let mut collect = true;
-        let mut non_empty = false;
-        // Whether we are at the start of a word (i.e., the initial char or following a whitespace)
-        let mut start_of_word = true;
-        // Whether the last char (excl. whitespace was lower case)
-        let mut last_was_lower = false;
+        let delim = delimiter.unwrap_or_default();
+        let delim_trimmed = delim.trim_end();
+        let space = &delim[delim_trimmed.len()..];
 
-        let delim_ends_in_whitespace = delimiter
-            .and_then(|d| d.chars().last().map(|d| d.is_whitespace()))
-            .unwrap_or_default();
+        let mut prev_initial = None;
+        for (sep, token) in given_name_tokens(gn) {
+            // Abbreviations that are already given (`Ph.`, `ME.`) are kept,
+            // capitalized words are reduced to their initial, and everything
+            // else (e.g. lowercase particles) is printed as is.
+            let initial = if let Some(body) = token.strip_suffix('.') {
+                Some(body.to_string())
+            } else if token.chars().next().is_some_and(char::is_uppercase) {
+                Some(initial_of(token))
+            } else {
+                None
+            };
 
-        for (_, gr) in gn.grapheme_indices(true) {
-            if let Some(c) = gr.chars().next()
-                && (c.is_whitespace() || c == '-')
-            {
-                // The last word was in lower case. We enounter a whitespace and stop collecting
-                if last_was_lower {
-                    collect = false;
-                }
-                if !collect {
-                    let hyphenate = with_hyphen && c == '-';
-                    // Do not emit delim if we just had a lower case word
-                    if !last_was_lower && let Some(delimiter) = delimiter {
-                        // Use the given delimiter, including any spaces at
-                        // its end if there was a whitespace, but not if we
-                        // should add a hyphen in a compound given name.
-                        buf.write_str(if hyphenate {
-                            delimiter.trim_end()
-                        } else {
-                            delimiter
-                        })?;
-                    }
-
-                    collect = true;
-                    start_of_word = true;
-                    if hyphenate {
-                        buf.write_char('-')?;
-                    } else if last_was_lower {
-                        // Write a space after a lower case word
-                        buf.write_char(' ')?;
-                    }
-                }
-                continue;
+            if let Some(prev_initial) = prev_initial {
+                let hyphen = sep == TokenSep::Hyphen;
+                buf.write_str(match (prev_initial && initial.is_some(), hyphen) {
+                    (_, true) if with_hyphen => "-",
+                    (true, _) => space,
+                    (false, _) => " ",
+                })?;
             }
 
-            if collect {
-                if gr.to_lowercase() != gr {
-                    // Upper case letter => stop collecting; print initials
-                    collect = false;
-                    last_was_lower = false;
-                } else if start_of_word {
-                    // We enter a lower-cased word
-                    last_was_lower = true;
+            match &initial {
+                Some(body) => {
+                    buf.write_str(body)?;
+                    buf.write_str(delim_trimmed)?;
                 }
-                if last_was_lower && start_of_word {
-                    start_of_word = false;
-                    if !delim_ends_in_whitespace {
-                        // Print a space if we just started a lower case word and the delimiter did not already put a space
-                        buf.write_char(' ')?;
-                    }
-                }
-                buf.write_str(gr)?;
-                non_empty = true;
+                None => buf.write_str(token)?,
             }
-        }
 
-        if non_empty
-            && !collect
-            && let Some(delim) = delimiter
-        {
-            buf.write_str(delim.trim_end())?;
+            prev_initial = Some(initial.is_some());
         }
 
         Ok(())
@@ -577,6 +541,76 @@ impl FromStr for Person {
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         Self::from_strings(s.split(',').collect())
     }
+}
+
+/// Separators between tokens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TokenSep {
+    Space,
+    Hyphen,
+}
+
+/// Split a given name by spaces, hyphens, and periods. Periods stay part of their word.
+fn given_name_tokens(given: &str) -> Vec<(TokenSep, &str)> {
+    let mut tokens = Vec::new();
+    let mut sep = TokenSep::Space;
+    let mut start = None;
+
+    for (i, c) in given.char_indices() {
+        if c.is_whitespace() || c == '-' {
+            if let Some(s) = start.take() {
+                flush_tokens(&mut tokens, &mut sep, &given[s..i]);
+            }
+            if c == '-' {
+                sep = TokenSep::Hyphen;
+            }
+        } else if start.is_none() {
+            start = Some(i);
+        }
+    }
+
+    if let Some(s) = start {
+        flush_tokens(&mut tokens, &mut sep, &given[s..]);
+    }
+
+    tokens
+}
+
+/// Push tokens into `tokens`.
+fn flush_tokens<'a>(
+    tokens: &mut Vec<(TokenSep, &'a str)>,
+    sep: &mut TokenSep,
+    word: &'a str,
+) {
+    let mut rest = word;
+    while !rest.is_empty() {
+        let end = rest.find('.').map_or(rest.len(), |i| i + 1);
+        let seg = &rest[..end];
+        if seg != "." {
+            tokens.push((*sep, seg));
+            *sep = TokenSep::Space;
+        }
+        rest = &rest[end..];
+    }
+}
+
+/// Compute the initial of a string.
+///
+/// Following citeproc, a run of uppercase letters is kept, e.g.,
+/// `"ABCde"` => `"Abc"`.
+fn initial_of(word: &str) -> String {
+    let mut graphemes = word.graphemes(true);
+    let Some(first) = graphemes.next() else {
+        return String::new();
+    };
+    let rest = graphemes.as_str();
+    let uppercase_run: String = rest.chars().take_while(|c| c.is_uppercase()).collect();
+
+    let mut res = first.to_string();
+    if !uppercase_run.is_empty() && uppercase_run.len() < rest.len() {
+        res.push_str(&uppercase_run.to_lowercase());
+    }
+    res
 }
 
 #[cfg(test)]
