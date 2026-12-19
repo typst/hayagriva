@@ -303,7 +303,9 @@ impl Person {
     }
 
     /// Yields the first name of a person. Will add the delimiter after initials
-    /// / single letters.
+    /// / single letters. Existing initials and abbreviations (e.g., `M.E`,
+    /// `Ph.`, a single capital letter) are normalized to use the delimiter;
+    /// full words are kept as they are.
     pub fn first_name_with_delimiter(
         &self,
         buf: &mut impl std::fmt::Write,
@@ -313,21 +315,41 @@ impl Person {
             return Ok(());
         };
 
-        let mut first = true;
-        for item in name.split(' ') {
-            if !first {
-                buf.write_char(' ')?;
-            }
+        let Some(delim) = delimiter else {
+            return buf.write_str(name);
+        };
+        let delim_trimmed = delim.trim_end();
+        let space = &delim[delim_trimmed.len()..];
 
-            buf.write_str(item)?;
-
-            if let Some(delimiter) = delimiter
-                && item.graphemes(true).count() == 1
+        let mut prev_abbrev = None;
+        for (sep, token) in given_name_tokens(name) {
+            let abbrev = if let Some(body) = token.strip_suffix('.') {
+                Some(body)
+            } else if token.graphemes(true).count() == 1
+                && token.chars().all(|c| !c.is_lowercase())
             {
-                buf.write_str(delimiter)?;
+                Some(token)
+            } else {
+                None
+            };
+
+            if let Some(prev_abbrev) = prev_abbrev {
+                buf.write_str(match sep {
+                    TokenSep::Hyphen => "-",
+                    TokenSep::Space if prev_abbrev && abbrev.is_some() => space,
+                    TokenSep::Space => " ",
+                })?;
             }
 
-            first = false;
+            match abbrev {
+                Some(body) => {
+                    buf.write_str(body)?;
+                    buf.write_str(delim_trimmed)?;
+                }
+                None => buf.write_str(token)?,
+            }
+
+            prev_abbrev = Some(abbrev.is_some());
         }
 
         Ok(())
