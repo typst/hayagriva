@@ -828,10 +828,6 @@ fn write_name<T: EntryLike>(
             }
 
             first_name(ctx);
-            if let Some(prefix) = &name.prefix {
-                ctx.ensure_space();
-                ctx.push_str(prefix);
-            }
 
             ctx.pop_format(idx);
             ctx.pop_case(cidx);
@@ -841,12 +837,23 @@ fn write_name<T: EntryLike>(
             }
 
             ctx.ensure_space();
-            let idx = ctx.push_format(family_format);
-            let cidx = ctx.push_case(family_case);
 
             if let Some(prefix) = family_affixes[0] {
                 ctx.push_str(prefix);
             }
+
+            // Dropping particles keeps the given name's formatting.
+            if let Some(prefix) = &name.prefix {
+                let idx = ctx.push_format(first_format);
+                let cidx = ctx.push_case(first_case);
+                ctx.push_str(prefix);
+                ctx.pop_case(cidx);
+                ctx.pop_format(idx);
+                ctx.ensure_space();
+            }
+
+            let idx = ctx.push_format(family_format);
+            let cidx = ctx.push_case(family_case);
 
             ctx.push_str(&name.name);
 
