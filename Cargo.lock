@@ -111,7 +111,7 @@ dependencies = [
 [[package]]
 name = "citationberg"
 version = "0.7.0"
-source = "git+https://github.com/DerDrodt/citationberg.git?branch=fix-names-delim#7b3406b68500a2e3cfff6644fcdaac18148e37bd"
+source = "git+https://github.com/DerDrodt/citationberg.git?rev=ffb668014966f7c70cfdbb9ae1588b6b5f4d9ea4#ffb668014966f7c70cfdbb9ae1588b6b5f4d9ea4"
 dependencies = [
  "quick-xml",
  "serde",
