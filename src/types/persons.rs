@@ -425,13 +425,25 @@ impl Person {
     /// Get the non-dropping name particle in the family name.
     pub fn name_particle(&self) -> Option<&str> {
         for (idx, char) in self.name.char_indices().rev() {
-            if char != ' ' {
-                continue;
-            }
+            let particle = match char {
+                // "van Gogh": the particle ends before the space.
+                ' ' => &self.name[..idx],
+                // "al-One", "d'Aubignac": the particle includes the hyphen or
+                // apostrophe. Only lowercase particles are considered;
+                // names like "Al-Hassan" or "D'Arcus" stay whole.
+                '-' | '\'' | '’' if idx + char.len_utf8() < self.name.len() => {
+                    let particle = &self.name[..idx + char.len_utf8()];
+                    if !particle.starts_with(char::is_lowercase) {
+                        continue;
+                    }
+                    particle
+                }
+                _ => continue,
+            };
 
-            let particle = &self.name[0..idx];
-            let lowercase = particle.to_lowercase();
-            if NAME_PARTICLES.binary_search(&lowercase.as_str()).is_ok() {
+            let lowercase = particle.to_lowercase().replace('’', "'");
+            let key = lowercase.strip_suffix('-').unwrap_or(&lowercase);
+            if NAME_PARTICLES.binary_search(&key).is_ok() {
                 return Some(particle);
             }
         }
