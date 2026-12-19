@@ -315,6 +315,7 @@ name_MultipleLiteral
 name_NoNameNode
 name_NonDroppingParticleDefault
 name_OnlyFamilyname
+name_OnlyGivenname
 name_OverridingHierarchicalDelimiter
 name_ParseNames
 name_ParticleCaps1
