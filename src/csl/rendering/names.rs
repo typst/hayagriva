@@ -373,9 +373,11 @@ impl RenderCsl for Names {
             }
 
             do_label(NameLabelPosition::BeforeName, ctx);
+            let affix_loc = ctx.apply_prefix(&cs_name.affixes);
             let idx = ctx.push_format(cs_name.formatting);
             add_names(self, ctx, persons, &cs_name, forms, variable);
             ctx.pop_format(idx);
+            ctx.apply_suffix(&cs_name.affixes, affix_loc);
             do_label(NameLabelPosition::AfterName, ctx);
         }
 
