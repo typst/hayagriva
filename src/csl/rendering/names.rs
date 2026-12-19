@@ -645,7 +645,9 @@ fn write_name<T: EntryLike>(
 
     let first_name = |ctx: &mut Context<T>| {
         if let Some(first) = &name.given_name {
-            if let Some(initialize_with) = name_opts.initialize_with {
+            if let Some(initialize_with) = name_opts.initialize_with
+                && !name.name.is_empty()
+            {
                 if form == DisambiguatedNameForm::LongInitialized {
                     name.initials(ctx, Some(initialize_with), hyphen_init).unwrap();
                 } else {
