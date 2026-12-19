@@ -807,36 +807,7 @@ impl EntryLike for citationberg::json::Item {
                             suffix,
                             comma_suffix,
                         }) => {
-                            let (prefix, given) = match given {
-                                Some(g) => {
-                                    let words = g.split(' ').collect::<Vec<_>>();
-                                    // The given name may contain name prefixes (starting in lower case)
-                                    // at its end. First, we count how many of those we have.
-                                    let num_lower_case = words
-                                        .iter()
-                                        .rev()
-                                        .take_while(|w| {
-                                            w.chars()
-                                                .next()
-                                                .is_some_and(char::is_lowercase)
-                                        })
-                                        .count();
-                                    // If we have at least one and at least one word starting in upper case,
-                                    // Give that back as the prefix.
-                                    let start_of_prefix = words.len() - num_lower_case;
-                                    if 0 < start_of_prefix
-                                        && start_of_prefix < words.len()
-                                    {
-                                        (
-                                            Some(words[start_of_prefix..].join(" ")),
-                                            Some(words[..start_of_prefix].join(" ")),
-                                        )
-                                    } else {
-                                        (None, Some(g.clone()))
-                                    }
-                                }
-                                None => (None, None),
-                            };
+                            let (prefix, given) = split_into_prefix_and_given(given);
                             let mut p = Person {
                                 name: family.clone(),
                                 given_name: given,
@@ -952,6 +923,36 @@ impl EntryLike for citationberg::json::Item {
 
     fn key(&self) -> Cow<'_, str> {
         self.id().unwrap_or_default()
+    }
+}
+
+#[cfg(feature = "csl-json")]
+fn split_into_prefix_and_given(
+    given: &Option<String>,
+) -> (Option<String>, Option<String>) {
+    match given {
+        Some(g) => {
+            let words = g.split(' ').collect::<Vec<_>>();
+            // The given name may contain name prefixes (starting in lower case)
+            // at its end. First, we count how many of those we have.
+            let num_lower_case = words
+                .iter()
+                .rev()
+                .take_while(|w| w.chars().next().is_some_and(char::is_lowercase))
+                .count();
+            // If we have at least one and at least one word starting in upper case,
+            // Give that back as the prefix.
+            let start_of_prefix = words.len() - num_lower_case;
+            if 0 < start_of_prefix && start_of_prefix < words.len() {
+                (
+                    Some(words[start_of_prefix..].join(" ")),
+                    Some(words[..start_of_prefix].join(" ")),
+                )
+            } else {
+                (None, Some(g.clone()))
+            }
+        }
+        None => (None, None),
     }
 }
 
