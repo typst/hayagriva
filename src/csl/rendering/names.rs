@@ -530,24 +530,33 @@ fn add_names<T: EntryLike>(
             match delim {
                 EndDelim::Delim => ctx.push_str(name_opts.delimiter),
                 EndDelim::And(and) => {
-                    ctx.push_str(" ");
-                    ctx.push_str(match and {
+                    let term = match and {
                         NameAnd::Text => ctx
                             .term(Term::Other(OtherTerm::And), TermForm::default(), false)
                             .unwrap_or_default(),
                         NameAnd::Symbol => "&",
-                    });
-                    ctx.ensure_space();
+                    };
+                    let uses_space = starts_romanesque(term);
+                    if uses_space {
+                        ctx.push_str(" ");
+                    }
+                    ctx.push_str(term);
+                    if uses_space {
+                        ctx.ensure_space();
+                    }
                 }
                 EndDelim::DelimAnd(and) => {
-                    ctx.push_str(name_opts.delimiter);
-                    ctx.push_str(match and {
+                    let term = match and {
                         NameAnd::Text => ctx
                             .term(Term::Other(OtherTerm::And), TermForm::default(), false)
                             .unwrap_or_default(),
                         NameAnd::Symbol => "&",
-                    });
-                    ctx.ensure_space();
+                    };
+                    ctx.push_str(name_opts.delimiter);
+                    ctx.push_str(term);
+                    if starts_romanesque(term) {
+                        ctx.ensure_space();
+                    }
                 }
             }
         }
@@ -606,11 +615,35 @@ fn add_names<T: EntryLike>(
             }
 
             let idx = ctx.push_format(cs_et_al.formatting);
-            ctx.ensure_space();
+            if starts_romanesque(term) {
+                ctx.ensure_space();
+            }
             ctx.push_str(term);
             ctx.pop_format(idx);
         }
     }
+}
+
+/// Follows citeproc.js. Checks whether `s` starts with a character from a
+/// romanesque language, i.e., languages which use spaces as separators. This
+/// avoids inserting wrong spaces in languages like Hebrew and Chinese.
+fn starts_romanesque(s: &str) -> bool {
+    s.chars().next().is_some_and(|c| {
+        matches!(c,
+            '&' | 'a'..='z' | 'A'..='Z'
+            | '\u{0e01}'..='\u{0e5b}'
+            | '\u{00c0}'..='\u{017f}'
+            | '\u{0370}'..='\u{03ff}'
+            | '\u{0400}'..='\u{052f}'
+            | '\u{0590}'..='\u{05d4}'
+            | '\u{05d6}'..='\u{05ff}'
+            | '\u{1f00}'..='\u{1fff}'
+            | '\u{0600}'..='\u{06ff}'
+            | '\u{200c}' | '\u{200d}' | '\u{200e}'
+            | '\u{0218}'..='\u{021b}'
+            | '\u{202a}'..='\u{202e}'
+        )
+    })
 }
 
 #[allow(clippy::too_many_arguments)]
