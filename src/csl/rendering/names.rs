@@ -570,7 +570,8 @@ fn add_names<T: EntryLike>(
             i,
         );
 
-        last_inverted = reverse;
+        // Only personal name in long form is inverted; institutions are not
+        last_inverted = reverse && form.is_long() && !name.is_institutional();
         first = false;
     }
 
