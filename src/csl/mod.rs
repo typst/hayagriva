@@ -3033,7 +3033,8 @@ impl<'a, T: EntryLike> Context<'a, T> {
                     && let Some(next_char) = trimmed.chars().next()
                 {
                     match (last_char, next_char) {
-                        ('!', '.')
+                        ('.', '.')
+                        | ('!', '.')
                         | ('!', ':')
                         | ('?', '.')
                         | ('?', ':')
