@@ -31,6 +31,7 @@ bugreports_UndefinedStr
 bugreports_UnisaHarvardInitialization
 bugreports_YearSuffixInHarvard1
 bugreports_YearSuffixLingers
+bugreports_disambigHang
 bugreports_disambiguate
 bugreports_effingBug
 bugreports_undefinedCrash
