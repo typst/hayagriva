@@ -313,6 +313,7 @@ name_LabelAfterPluralDecorations
 name_LabelFormatBug
 name_LiteralWithComma
 name_LongAbbreviation
+name_LowercaseSurnameSuffix
 name_MultipleLiteral
 name_NoNameNode
 name_NonDroppingParticleDefault
