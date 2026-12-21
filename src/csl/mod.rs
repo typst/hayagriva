@@ -317,8 +317,10 @@ impl<T: EntryLike + Hash + PartialEq + Eq + Debug> BibliographyDriver<'_, T> {
                     continue;
                 };
 
-                let Some(name_elem) =
-                    cite.items[i].rendered.find_names().map(|e| format!("{e:?}"))
+                let Some(name_elem) = cite.items[i]
+                    .rendered
+                    .find_names()
+                    .map(|e| format!("{:?}", e.children))
                 else {
                     continue;
                 };
@@ -1057,8 +1059,11 @@ fn disambiguate_year_suffix<F, T, N>(
     F: FnMut(&T, DisambiguateState),
     N: Fn(&T) -> usize,
 {
-    if renders.iter().flat_map(|r| r.items.iter()).any(|i| {
-        if i.style_uses_year_suffix_var {
+    if group.iter().any(|&(cite_idx, item_idx)| {
+        let i = &renders[cite_idx].items[item_idx];
+        // An author-only cite never shows the year, so a year suffix cannot
+        // help it.
+        if i.style_uses_year_suffix_var && i.purpose != Some(CitePurpose::Author) {
             return true;
         }
 
