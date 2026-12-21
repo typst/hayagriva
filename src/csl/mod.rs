@@ -3078,7 +3078,10 @@ impl<'a, T: EntryLike> Context<'a, T> {
     pub fn push_chunked(&mut self, chunked: &ChunkedString) {
         for chunk in &chunked.0 {
             match chunk.kind {
-                ChunkKind::Normal => self.push_str(&chunk.value),
+                ChunkKind::Normal => {
+                    let value = smart_apostrophes(&chunk.value);
+                    self.push_str(&value)
+                }
                 ChunkKind::Verbatim => {
                     self.writing.buf.push_verbatim(&chunk.value);
                     self.writing.pull_punctuation = false;
@@ -3610,6 +3613,34 @@ fn collapse_punctuation(children: &mut [ElemChild], prev: &mut Option<char>) {
             _ => *prev = None,
         }
     }
+}
+
+/// Replace straight apostrophes in field text with typographic ones, similar
+/// to citeproc: after a letter or digit (e.g., "Life's", "d'Aubignac") and
+/// before a digit or a lone "t" at a word start ("'09", "'t Hooft").
+pub(crate) fn smart_apostrophes(s: &str) -> Cow<'_, str> {
+    if !s.contains('\'') {
+        return Cow::Borrowed(s);
+    }
+    let chars: Vec<char> = s.chars().collect();
+    let mut out = String::with_capacity(s.len());
+    for (i, &c) in chars.iter().enumerate() {
+        if c == '\'' {
+            let prev = i.checked_sub(1).map(|j| chars[j]);
+            let next = chars.get(i + 1).copied();
+            let after_word = prev.is_some_and(char::is_alphanumeric);
+            let elision = !after_word
+                && (next.as_ref().is_some_and(char::is_ascii_digit)
+                    || (next == Some('t')
+                        && chars.get(i + 2).is_none_or(|c| !c.is_alphanumeric())));
+            if after_word || elision {
+                out.push('’');
+                continue;
+            }
+        }
+        out.push(c);
+    }
+    Cow::Owned(out)
 }
 
 #[cfg(test)]
