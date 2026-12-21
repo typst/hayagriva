@@ -494,7 +494,7 @@ fn label_pluralization(
         LabelPluralize::Always => true,
         LabelPluralize::Never => false,
         LabelPluralize::Contextual => match variable {
-            NumberVariableResult::Regular(MaybeTyped::String(_)) => false,
+            NumberVariableResult::Regular(MaybeTyped::String(s)) => string_is_plural(&s),
             NumberVariableResult::Regular(MaybeTyped::Typed(n)) => {
                 if let NumberOrPageVariable::Number(v) = label.variable {
                     n.is_plural(v.is_number_of_variable())
@@ -505,6 +505,32 @@ fn label_pluralization(
             NumberVariableResult::Transparent(_) => false,
         },
     }
+}
+
+/// Whether a string value like "213 and 235" or "367-368, fig. 333" names more
+/// than one item. Only the part before an embedded label (", fig. 333")
+/// counts. It is plural if it is a range of two numbers ("1–2", "i–ix") or a
+/// list of several numbers joined by a comma, "&", or a word like "and" / "et".
+fn string_is_plural(s: &str) -> bool {
+    let is_num = |w: &str| {
+        !w.is_empty()
+            && (w.chars().all(|c| c.is_ascii_digit())
+                || w.chars().all(|c| "ivxlcdm".contains(c.to_ascii_lowercase())))
+    };
+
+    let head = s.split(", ").next().unwrap_or(s);
+    if let Some((a, b)) = head.split_once(['-', '–']) {
+        return is_num(a.trim()) && is_num(b.trim());
+    }
+
+    let words: Vec<&str> = s
+        .split(|c: char| c == ',' || c == '&' || c.is_whitespace())
+        .filter(|w| !w.is_empty())
+        .collect();
+    // Numbers and joining words alternate: "213 and 235", "213, 235".
+    words.len() >= 2
+        && words.iter().step_by(2).all(|w| is_num(w))
+        && words.iter().filter(|w| is_num(w)).count() >= 2
 }
 
 impl RenderCsl for citationberg::Label {
