@@ -1,0 +1,122 @@
+>>===== MODE =====>>
+citation
+<<===== MODE =====<<
+
+From Hayagriva#294
+
+>>===== RESULT =====>>
+(Sigmund Freud, 1920/1997; 1915/1998)
+<<===== RESULT =====<<
+
+>>===== CITATION-ITEMS =====>>
+[
+    [
+        {
+            "id": "Freud_Poza_1997"
+        },
+        {
+            "id": "Freud_Pisma_1998"
+        }
+    ]
+]
+<<===== CITATION-ITEMS =====<<
+
+
+>>===== CSL =====>>
+<style
+      xmlns="http://purl.org/net/xbiblio/csl"
+      class="in-text"
+      version="1.0">
+  <info>
+    <id />
+    <title />
+    <updated>2009-08-10T04:49:00+09:00</updated>
+  </info>
+  <citation collapse="year">
+    <layout delimiter="; " prefix="(" suffix=")">
+      <group delimiter=", ">
+        <names variable="author">
+        </names>
+        <choose>
+          <if variable="original-date">
+            <group delimiter="/">
+              <date variable="original-date">
+                <date-part name="year"/>
+              </date>
+              <date variable="issued">
+                <date-part name="year"/>
+              </date>
+            </group>
+          </if>
+          <else>
+            <date variable="issued">
+              <date-part name="year"/>
+            </date>
+          </else>
+        </choose>
+      </group>
+    </layout>
+  </citation>
+</style>
+<<===== CSL =====<<
+
+
+>>===== INPUT =====>>
+[
+    {
+        "id": "Freud_Poza_1997",
+        "title": "Poza zasadą przyjemności",
+        "author": [
+            {
+                "family": "Freud",
+                "given": "Sigmund"
+            }
+        ],
+        "type": "book",
+        "issued": {
+            "date-parts": [
+                [
+                  1997
+                ]
+            ]
+        },
+        "original-date": {
+            "date-parts": [
+                [
+                  1920
+                ]
+            ]
+        }
+    },
+    {
+        "id": "Freud_Pisma_1998",
+        "title": "Aktualne uwagi o wojnie i śmierci",
+        "author": [
+            {
+                "family": "Freud",
+                "given": "Sigmund"
+            }
+        ],
+        "type": "chapter",
+        "issued": {
+            "date-parts": [
+                [
+                  1998
+                ]
+            ]
+        },
+        "original-date": {
+            "date-parts": [
+                [
+                  1915
+                ]
+            ]
+        }
+    }
+]
+<<===== INPUT =====<<
+
+
+>>===== VERSION =====>>
+1.0
+<<===== VERSION =====<<

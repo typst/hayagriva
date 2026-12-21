@@ -1125,4 +1125,23 @@ mod tests {
         cf.push_str("içinde");
         assert_eq!("İçinde", cf.finish())
     }
+
+    #[test]
+    fn issue_558() {
+        let lib = crate::io::from_yaml_str(
+            r#"
+lead:
+  type: book
+  title: '{NASA} missions today'
+  author: Doe, Jane
+  date: 2025"#,
+        )
+        .unwrap();
+        let lead = lib.get("lead").unwrap();
+        let title = lead.title().unwrap();
+        assert_eq!("NASA missions today", format!("{}", title));
+        let title_case = TitleCase::new();
+        let res = title.format_title_case(title_case);
+        assert_eq!("NASA Missions Today", res);
+    }
 }

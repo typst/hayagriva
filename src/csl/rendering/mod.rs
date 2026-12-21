@@ -3,7 +3,7 @@ use std::fmt::Write;
 use std::str::FromStr;
 
 use citationberg::taxonomy::{
-    Locator, NumberOrPageVariable, NumberVariable, OtherTerm, PageVariable,
+    DateVariable, Locator, NumberOrPageVariable, NumberVariable, OtherTerm, PageVariable,
     StandardVariable, Term, Variable,
 };
 use citationberg::{
@@ -494,7 +494,7 @@ fn label_pluralization(
         LabelPluralize::Always => true,
         LabelPluralize::Never => false,
         LabelPluralize::Contextual => match variable {
-            NumberVariableResult::Regular(MaybeTyped::String(_)) => false,
+            NumberVariableResult::Regular(MaybeTyped::String(s)) => string_is_plural(&s),
             NumberVariableResult::Regular(MaybeTyped::Typed(n)) => {
                 if let NumberOrPageVariable::Number(v) = label.variable {
                     n.is_plural(v.is_number_of_variable())
@@ -505,6 +505,32 @@ fn label_pluralization(
             NumberVariableResult::Transparent(_) => false,
         },
     }
+}
+
+/// Whether a string value like "213 and 235" or "367-368, fig. 333" names more
+/// than one item. Only the part before an embedded label (", fig. 333")
+/// counts. It is plural if it is a range of two numbers ("1–2", "i–ix") or a
+/// list of several numbers joined by a comma, "&", or a word like "and" / "et".
+fn string_is_plural(s: &str) -> bool {
+    let is_num = |w: &str| {
+        !w.is_empty()
+            && (w.chars().all(|c| c.is_ascii_digit())
+                || w.chars().all(|c| "ivxlcdm".contains(c.to_ascii_lowercase())))
+    };
+
+    let head = s.split(", ").next().unwrap_or(s);
+    if let Some((a, b)) = head.split_once(['-', '–']) {
+        return is_num(a.trim()) && is_num(b.trim());
+    }
+
+    let words: Vec<&str> = s
+        .split(|c: char| c == ',' || c == '&' || c.is_whitespace())
+        .filter(|w| !w.is_empty())
+        .collect();
+    // Numbers and joining words alternate: "213 and 235", "213, 235".
+    words.len() >= 2
+        && words.iter().step_by(2).all(|w| is_num(w))
+        && words.iter().filter(|w| is_num(w)).count() >= 2
 }
 
 impl RenderCsl for citationberg::Label {
@@ -642,6 +668,9 @@ impl RenderCsl for citationberg::Date {
             return;
         }
 
+        // Only the original date rendered just before this one can attach to it.
+        ctx.writing.original_was_first_date = false;
+
         let Some(date) = ctx.resolve_date_variable(variable) else { return };
 
         if let Some(sorting) = ctx.instance.sorting {
@@ -720,6 +749,8 @@ impl RenderCsl for citationberg::Date {
         };
 
         let first = ctx.is_first_date();
+        ctx.writing.original_was_first_date =
+            first && self.variable == Some(DateVariable::OriginalDate);
         let formatting = base
             .map(|b| self.formatting.apply(b.formatting))
             .unwrap_or(self.formatting);
@@ -782,7 +813,14 @@ impl RenderCsl for citationberg::Date {
             Some(SpecialForm::VarOnly(Variable::Date(d))) if self.variable != Some(d) => {
                 return false;
             }
-            Some(SpecialForm::OnlyFirstDate | SpecialForm::OnlyYearSuffix) => {
+            Some(SpecialForm::OnlyFirstDate) => {
+                // The issued date directly after the original date belongs to
+                // the same first date, e.g. `1920/1997`.
+                return ctx.peek_is_first_date()
+                    || (ctx.writing.original_was_first_date
+                        && self.variable == Some(DateVariable::Issued));
+            }
+            Some(SpecialForm::OnlyYearSuffix) => {
                 return ctx.peek_is_first_date();
             }
             Some(SpecialForm::VarOnly(_)) => return false,
@@ -1367,6 +1405,18 @@ impl RenderCsl for citationberg::Group {
 
 impl RenderCsl for citationberg::LayoutRenderingElement {
     fn render<T: EntryLike>(&self, ctx: &mut Context<T>) {
+        // Anything rendered in between breaks the "directly following" relation
+        // between an original date and the issued date. Date elements manage
+        // the flag themselves in `Date::render`.
+        if !matches!(
+            self,
+            citationberg::LayoutRenderingElement::Group(_)
+                | citationberg::LayoutRenderingElement::Choose(_)
+                | citationberg::LayoutRenderingElement::Date(_)
+        ) {
+            ctx.writing.original_was_first_date = false;
+        }
+
         match self {
             citationberg::LayoutRenderingElement::Text(text) => text.render(ctx),
             citationberg::LayoutRenderingElement::Number(num) => num.render(ctx),
