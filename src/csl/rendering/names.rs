@@ -661,6 +661,16 @@ fn write_name<T: EntryLike>(
     let hyphen_init = ctx.style.csl.settings.initialize_with_hyphen;
     let sort_sep = name_opts.sort_separator;
 
+    let smart = |s: &str| crate::csl::smart_apostrophes(s).into_owned();
+    let name = &Person {
+        name: smart(&name.name),
+        given_name: name.given_name.as_deref().map(smart),
+        prefix: name.prefix.as_deref().map(smart),
+        suffix: name.suffix.clone(),
+        alias: name.alias.clone(),
+        comma_suffix: name.comma_suffix,
+    };
+
     let first_part = cs_name.name_part_given();
     let family_part = cs_name.name_part_family();
     let first_format = first_part.map(|p| p.formatting).unwrap_or_default();
