@@ -2,13 +2,13 @@ use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::fmt::Write;
 
-use citationberg::TermForm;
 use citationberg::taxonomy::{NameVariable, OtherTerm, Term, Variable};
 use citationberg::{
     DelimiterBehavior, DemoteNonDroppingParticle, LayoutRenderingElement, NameAnd,
     NameAsSortOrder, NameForm, NameLabelPosition, NameOptions, Names, ToAffixes,
     ToFormatting,
 };
+use citationberg::{LabelPluralize, TermForm};
 
 use crate::csl::taxonomy::EntryLike;
 use crate::csl::{Context, DisambiguateState, ElemMeta, SpecialForm, UsageInfo};
@@ -356,6 +356,11 @@ impl RenderCsl for Names {
                     && let Some((label, pos)) = label
                     && pos == requested_pos
                 {
+                    let plural = match label.plural {
+                        LabelPluralize::Always => true,
+                        LabelPluralize::Never => false,
+                        LabelPluralize::Contextual => plural,
+                    };
                     render_label_with_var(
                         label,
                         ctx,
