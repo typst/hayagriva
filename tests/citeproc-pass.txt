@@ -292,9 +292,11 @@ name_EditorTranslatorSameWithTerm
 name_EditorTranslatorWithTranslatorOnlyBib
 name_EtAlKanji
 name_EtAlUseLast
+name_EtAlWithCombined
 name_FirstInitialFullForm
 name_FormattingOfParticles
 name_GreekSimple
+name_HebrewAnd
 name_HierarchicalDelimiter
 name_HyphenatedFirstName
 name_HyphenatedNonDroppingParticle1
