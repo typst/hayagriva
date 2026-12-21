@@ -317,8 +317,10 @@ impl<T: EntryLike + Hash + PartialEq + Eq + Debug> BibliographyDriver<'_, T> {
                     continue;
                 };
 
-                let Some(name_elem) =
-                    cite.items[i].rendered.find_names().map(|e| format!("{e:?}"))
+                let Some(name_elem) = cite.items[i]
+                    .rendered
+                    .find_names()
+                    .map(|e| format!("{:?}", e.children))
                 else {
                     continue;
                 };
