@@ -2,13 +2,13 @@ use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::fmt::Write;
 
-use citationberg::TermForm;
 use citationberg::taxonomy::{NameVariable, OtherTerm, Term, Variable};
 use citationberg::{
     DelimiterBehavior, DemoteNonDroppingParticle, LayoutRenderingElement, NameAnd,
     NameAsSortOrder, NameForm, NameLabelPosition, NameOptions, Names, ToAffixes,
     ToFormatting,
 };
+use citationberg::{LabelPluralize, TermForm};
 
 use crate::csl::taxonomy::EntryLike;
 use crate::csl::{Context, DisambiguateState, ElemMeta, SpecialForm, UsageInfo};
@@ -356,6 +356,11 @@ impl RenderCsl for Names {
                     && let Some((label, pos)) = label
                     && pos == requested_pos
                 {
+                    let plural = match label.plural {
+                        LabelPluralize::Always => true,
+                        LabelPluralize::Never => false,
+                        LabelPluralize::Contextual => plural,
+                    };
                     render_label_with_var(
                         label,
                         ctx,
@@ -373,9 +378,11 @@ impl RenderCsl for Names {
             }
 
             do_label(NameLabelPosition::BeforeName, ctx);
+            let affix_loc = ctx.apply_prefix(&cs_name.affixes);
             let idx = ctx.push_format(cs_name.formatting);
             add_names(self, ctx, persons, &cs_name, forms, variable);
             ctx.pop_format(idx);
+            ctx.apply_suffix(&cs_name.affixes, affix_loc);
             do_label(NameLabelPosition::AfterName, ctx);
         }
 
@@ -528,24 +535,33 @@ fn add_names<T: EntryLike>(
             match delim {
                 EndDelim::Delim => ctx.push_str(name_opts.delimiter),
                 EndDelim::And(and) => {
-                    ctx.push_str(" ");
-                    ctx.push_str(match and {
+                    let term = match and {
                         NameAnd::Text => ctx
                             .term(Term::Other(OtherTerm::And), TermForm::default(), false)
                             .unwrap_or_default(),
                         NameAnd::Symbol => "&",
-                    });
-                    ctx.ensure_space();
+                    };
+                    let uses_space = starts_romanesque(term);
+                    if uses_space {
+                        ctx.push_str(" ");
+                    }
+                    ctx.push_str(term);
+                    if uses_space {
+                        ctx.ensure_space();
+                    }
                 }
                 EndDelim::DelimAnd(and) => {
-                    ctx.push_str(name_opts.delimiter);
-                    ctx.push_str(match and {
+                    let term = match and {
                         NameAnd::Text => ctx
                             .term(Term::Other(OtherTerm::And), TermForm::default(), false)
                             .unwrap_or_default(),
                         NameAnd::Symbol => "&",
-                    });
-                    ctx.ensure_space();
+                    };
+                    ctx.push_str(name_opts.delimiter);
+                    ctx.push_str(term);
+                    if starts_romanesque(term) {
+                        ctx.ensure_space();
+                    }
                 }
             }
         }
@@ -568,7 +584,8 @@ fn add_names<T: EntryLike>(
             i,
         );
 
-        last_inverted = reverse;
+        // Only personal name in long form is inverted; institutions are not
+        last_inverted = reverse && form.is_long() && !name.is_institutional();
         first = false;
     }
 
@@ -603,11 +620,35 @@ fn add_names<T: EntryLike>(
             }
 
             let idx = ctx.push_format(cs_et_al.formatting);
-            ctx.ensure_space();
+            if starts_romanesque(term) {
+                ctx.ensure_space();
+            }
             ctx.push_str(term);
             ctx.pop_format(idx);
         }
     }
+}
+
+/// Follows citeproc.js. Checks whether `s` starts with a character from a
+/// romanesque language, i.e., languages which use spaces as separators. This
+/// avoids inserting wrong spaces in languages like Hebrew and Chinese.
+fn starts_romanesque(s: &str) -> bool {
+    s.chars().next().is_some_and(|c| {
+        matches!(c,
+            '&' | 'a'..='z' | 'A'..='Z'
+            | '\u{0e01}'..='\u{0e5b}'
+            | '\u{00c0}'..='\u{017f}'
+            | '\u{0370}'..='\u{03ff}'
+            | '\u{0400}'..='\u{052f}'
+            | '\u{0590}'..='\u{05d4}'
+            | '\u{05d6}'..='\u{05ff}'
+            | '\u{1f00}'..='\u{1fff}'
+            | '\u{0600}'..='\u{06ff}'
+            | '\u{200c}' | '\u{200d}' | '\u{200e}'
+            | '\u{0218}'..='\u{021b}'
+            | '\u{202a}'..='\u{202e}'
+        )
+    })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -624,6 +665,16 @@ fn write_name<T: EntryLike>(
 ) {
     let hyphen_init = ctx.style.csl.settings.initialize_with_hyphen;
     let sort_sep = name_opts.sort_separator;
+
+    let smart = |s: &str| crate::csl::smart_apostrophes(s).into_owned();
+    let name = &Person {
+        name: smart(&name.name),
+        given_name: name.given_name.as_deref().map(smart),
+        prefix: name.prefix.as_deref().map(smart),
+        suffix: name.suffix.clone(),
+        alias: name.alias.clone(),
+        comma_suffix: name.comma_suffix,
+    };
 
     let first_part = cs_name.name_part_given();
     let family_part = cs_name.name_part_family();
@@ -643,7 +694,9 @@ fn write_name<T: EntryLike>(
 
     let first_name = |ctx: &mut Context<T>| {
         if let Some(first) = &name.given_name {
-            if let Some(initialize_with) = name_opts.initialize_with {
+            if let Some(initialize_with) = name_opts.initialize_with
+                && !name.name.is_empty()
+            {
                 if form == DisambiguatedNameForm::LongInitialized {
                     name.initials(ctx, Some(initialize_with), hyphen_init).unwrap();
                 } else {
@@ -824,10 +877,6 @@ fn write_name<T: EntryLike>(
             }
 
             first_name(ctx);
-            if let Some(prefix) = &name.prefix {
-                ctx.ensure_space();
-                ctx.push_str(prefix);
-            }
 
             ctx.pop_format(idx);
             ctx.pop_case(cidx);
@@ -837,12 +886,23 @@ fn write_name<T: EntryLike>(
             }
 
             ctx.ensure_space();
-            let idx = ctx.push_format(family_format);
-            let cidx = ctx.push_case(family_case);
 
             if let Some(prefix) = family_affixes[0] {
                 ctx.push_str(prefix);
             }
+
+            // Dropping particles keeps the given name's formatting.
+            if let Some(prefix) = &name.prefix {
+                let idx = ctx.push_format(first_format);
+                let cidx = ctx.push_case(first_case);
+                ctx.push_str(prefix);
+                ctx.pop_case(cidx);
+                ctx.pop_format(idx);
+                ctx.ensure_space();
+            }
+
+            let idx = ctx.push_format(family_format);
+            let cidx = ctx.push_case(family_case);
 
             ctx.push_str(&name.name);
 

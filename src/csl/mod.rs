@@ -317,8 +317,10 @@ impl<T: EntryLike + Hash + PartialEq + Eq + Debug> BibliographyDriver<'_, T> {
                     continue;
                 };
 
-                let Some(name_elem) =
-                    cite.items[i].rendered.find_names().map(|e| format!("{e:?}"))
+                let Some(name_elem) = cite.items[i]
+                    .rendered
+                    .find_names()
+                    .map(|e| format!("{:?}", e.children))
                 else {
                     continue;
                 };
@@ -1057,8 +1059,11 @@ fn disambiguate_year_suffix<F, T, P>(
     F: FnMut(&T, DisambiguateState),
     P: Fn(&T) -> usize,
 {
-    if renders.iter().flat_map(|r| r.items.iter()).any(|i| {
-        if i.style_uses_year_suffix_var {
+    if group.iter().any(|&(cite_idx, item_idx)| {
+        let i = &renders[cite_idx].items[item_idx];
+        // An author-only cite never shows the year, so a year suffix cannot
+        // help it.
+        if i.style_uses_year_suffix_var && i.purpose != Some(CitePurpose::Author) {
             return true;
         }
 
@@ -2466,7 +2471,10 @@ impl WritingContext {
             self.format_stack.len()
         );
 
-        self.elem_stack.finish()
+        let mut children = self.elem_stack.finish();
+        collapse_spaces(&mut children.0, &mut false);
+        collapse_punctuation(&mut children.0, &mut None);
+        children
     }
 
     /// Set whether to strip periods.
@@ -3025,7 +3033,8 @@ impl<'a, T: EntryLike> Context<'a, T> {
                     && let Some(next_char) = trimmed.chars().next()
                 {
                     match (last_char, next_char) {
-                        ('!', '.')
+                        ('.', '.')
+                        | ('!', '.')
                         | ('!', ':')
                         | ('?', '.')
                         | ('?', ':')
@@ -3069,7 +3078,10 @@ impl<'a, T: EntryLike> Context<'a, T> {
     pub fn push_chunked(&mut self, chunked: &ChunkedString) {
         for chunk in &chunked.0 {
             match chunk.kind {
-                ChunkKind::Normal => self.push_str(&chunk.value),
+                ChunkKind::Normal => {
+                    let value = smart_apostrophes(&chunk.value);
+                    self.push_str(&value)
+                }
                 ChunkKind::Verbatim => {
                     self.writing.buf.push_verbatim(&chunk.value);
                     self.writing.pull_punctuation = false;
@@ -3562,6 +3574,73 @@ fn has_year_suffix_var(e: &LayoutRenderingElement, style: &StyleContext) -> bool
         }
         _ => false,
     }
+}
+
+/// Collapse successive spaces.
+fn collapse_spaces(children: &mut [ElemChild], prev_space: &mut bool) {
+    for child in children {
+        match child {
+            ElemChild::Text(t) => {
+                if *prev_space {
+                    let trimmed = t.text.trim_start_matches(' ').len();
+                    let cut = t.text.len() - trimmed;
+                    t.text.drain(..cut);
+                }
+                if !t.text.is_empty() {
+                    *prev_space = t.text.ends_with(' ');
+                }
+            }
+            ElemChild::Elem(e) => collapse_spaces(&mut e.children.0, prev_space),
+            _ => *prev_space = false,
+        }
+    }
+}
+
+/// Drop a period that directly follows terminal punctuation in an earlier
+/// text leaf ("eds." + "." => "eds.", "it?" + "." => "it?").
+fn collapse_punctuation(children: &mut [ElemChild], prev: &mut Option<char>) {
+    for child in children {
+        match child {
+            ElemChild::Text(t) => {
+                if matches!(*prev, Some('.' | '?' | '!')) && t.text.starts_with('.') {
+                    t.text.remove(0);
+                }
+                if let Some(c) = t.text.chars().last() {
+                    *prev = Some(c);
+                }
+            }
+            ElemChild::Elem(e) => collapse_punctuation(&mut e.children.0, prev),
+            _ => *prev = None,
+        }
+    }
+}
+
+/// Replace straight apostrophes in field text with typographic ones, similar
+/// to citeproc: after a letter or digit (e.g., "Life's", "d'Aubignac") and
+/// before a digit or a lone "t" at a word start ("'09", "'t Hooft").
+pub(crate) fn smart_apostrophes(s: &str) -> Cow<'_, str> {
+    if !s.contains('\'') {
+        return Cow::Borrowed(s);
+    }
+    let chars: Vec<char> = s.chars().collect();
+    let mut out = String::with_capacity(s.len());
+    for (i, &c) in chars.iter().enumerate() {
+        if c == '\'' {
+            let prev = i.checked_sub(1).map(|j| chars[j]);
+            let next = chars.get(i + 1).copied();
+            let after_word = prev.is_some_and(char::is_alphanumeric);
+            let elision = !after_word
+                && (next.as_ref().is_some_and(char::is_ascii_digit)
+                    || (next == Some('t')
+                        && chars.get(i + 2).is_none_or(|c| !c.is_alphanumeric())));
+            if after_word || elision {
+                out.push('’');
+                continue;
+            }
+        }
+        out.push(c);
+    }
+    Cow::Owned(out)
 }
 
 #[cfg(test)]
