@@ -268,6 +268,15 @@ impl Person {
 
         let mut prev_initial = None;
         for (sep, token) in given_name_tokens(gn) {
+            // Lowercase names after a hyphen are not counted as initials,
+            // e.g., `"Guo-pin"` => `"G."`
+            if sep == TokenSep::Hyphen
+                && prev_initial == Some(true)
+                && token.starts_with(char::is_lowercase)
+            {
+                continue;
+            }
+
             // Abbreviations that are already given (`Ph.`, `ME.`) are kept,
             // capitalized words are reduced to their initial, and everything
             // else (e.g. lowercase particles) is printed as is.
