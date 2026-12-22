@@ -41,6 +41,7 @@ use self::taxonomy::{EntryLike, NumberVariableResult, PageVariableResult};
 pub mod archive;
 mod citation_label;
 mod elem;
+mod punctuation;
 mod rendering;
 mod sort;
 mod taxonomy;
@@ -2218,9 +2219,6 @@ impl<'a> StyleContext<'a> {
 #[derive(Debug, Clone)]
 pub(crate) struct WritingContext {
     // Dynamic settings that change while rendering.
-    /// Whether to watch out for punctuation that should be pulled inside the
-    /// preceding quoted content.
-    pull_punctuation: bool,
     /// Whether we should be using inner quotes.
     inner_quotes: bool,
     /// Whether to strip periods.
@@ -2267,7 +2265,6 @@ pub(crate) struct WritingContext {
 impl Default for WritingContext {
     fn default() -> Self {
         Self {
-            pull_punctuation: false,
             inner_quotes: false,
             strip_periods: false,
             suppress_queried_variables: false,
@@ -2471,10 +2468,7 @@ impl WritingContext {
             self.format_stack.len()
         );
 
-        let mut children = self.elem_stack.finish();
-        collapse_spaces(&mut children.0, &mut false);
-        collapse_punctuation(&mut children.0, &mut None);
-        children
+        self.elem_stack.finish()
     }
 
     /// Set whether to strip periods.
@@ -2942,57 +2936,8 @@ impl<'a, T: EntryLike> Context<'a, T> {
         }
     }
 
-    /// Pull punctuation into a quote if applicable
-    fn do_pull_punctuation<'s>(&mut self, mut s: &'s str) -> &'s str {
-        if self.writing.pull_punctuation && s.starts_with(['.', ',', ';', '!', '?']) {
-            let close_quote =
-                self.term(OtherTerm::CloseQuote.into(), TermForm::default(), false);
-            let close_inner_quote =
-                self.term(OtherTerm::CloseInnerQuote.into(), TermForm::default(), false);
-
-            let mut used_buf = false;
-            let buf = if self.writing.buf.is_empty() {
-                self.writing
-                    .elem_stack
-                    .last_mut_predicate(|p| !p.is_empty())
-                    .and_then(|p| p.0.last_mut())
-                    .and_then(get_last_text)
-                    .unwrap_or_else(|| {
-                        used_buf = true;
-                        self.writing.buf.as_string_mut()
-                    })
-            } else {
-                used_buf = true;
-                self.writing.buf.as_string_mut()
-            };
-
-            for quote in [close_quote, close_inner_quote].iter().flatten() {
-                // Check if buf ends with a close quote.
-                // If it does, replace it with the punctuation.
-                if let Some(head) = buf.strip_suffix(quote) {
-                    buf.truncate(head.len());
-
-                    let punctuation = s.chars().next().unwrap();
-                    s = &s[punctuation.len_utf8()..];
-                    buf.push(punctuation);
-                    buf.push_str(quote);
-
-                    if used_buf {
-                        self.writing.buf.mark_changed();
-                    }
-
-                    break;
-                }
-            }
-        }
-
-        s
-    }
-
     /// Add a string to the buffer.
-    fn push_str(&mut self, s: &str) {
-        let mut s = self.do_pull_punctuation(s);
-
+    fn push_str(&mut self, mut s: &str) {
         self.writing.reconfigure();
 
         fn last_buffer(ctx: &mut WritingContext) -> Option<&mut String> {
@@ -3070,8 +3015,6 @@ impl<'a, T: EntryLike> Context<'a, T> {
         } else {
             self.writing.buf.push_str(s);
         }
-
-        self.writing.pull_punctuation = false;
     }
 
     /// Push a chunked string to the buffer.
@@ -3084,7 +3027,6 @@ impl<'a, T: EntryLike> Context<'a, T> {
                 }
                 ChunkKind::Verbatim => {
                     self.writing.buf.push_verbatim(&chunk.value);
-                    self.writing.pull_punctuation = false;
                 }
                 ChunkKind::Math => {
                     self.writing.buf.prevent_trimming();
@@ -3125,7 +3067,17 @@ impl<'a, T: EntryLike> Context<'a, T> {
 
     /// Folds all remaining elements into the first element and returns it.
     fn flush(self) -> ElemChildren {
-        self.writing.flush()
+        let term = |t: OtherTerm| {
+            self.term(t.into(), TermForm::default(), false).unwrap_or_default()
+        };
+        let quotes = punctuation::QuoteMarks {
+            outer: (term(OtherTerm::OpenQuote), term(OtherTerm::CloseQuote)),
+            inner: (term(OtherTerm::OpenInnerQuote), term(OtherTerm::CloseInnerQuote)),
+        };
+        let pull = self.style.punctuation_in_quotes();
+        let mut children = self.writing.flush();
+        punctuation::normalize(&mut children, pull.then_some(&quotes));
+        children
     }
 
     /// Get a term from the style.
@@ -3173,12 +3125,6 @@ impl<'a, T: EntryLike> Context<'a, T> {
         self.style
             .lookup_locale(|l| l.ordinals())
             .unwrap_or_else(OrdinalLookup::empty)
-    }
-
-    /// Pull the next punctuation character into the preceding quoted content
-    /// if appropriate for the locale.
-    fn may_pull_punctuation(&mut self) {
-        self.writing.pull_punctuation |= self.style.punctuation_in_quotes();
     }
 
     /// Set whether to strip periods.
@@ -3386,6 +3332,20 @@ impl<'a, T: EntryLike> Context<'a, T> {
         self.writing.first_date
     }
 
+    /// Whether the current layout renders the citation label. If so, the label
+    /// carries the implicit year suffix instead of the date.
+    fn renders_citation_label(&mut self) -> bool {
+        let var = StandardVariable::CitationLabel.into();
+        let csl = self.style.csl;
+        if self.bibliography {
+            csl.bibliography
+                .as_ref()
+                .is_some_and(|b| b.layout.will_render(self, var))
+        } else {
+            csl.citation.layout.will_render(self, var)
+        }
+    }
+
     /// Checks that neither the bibliography nor the citation layout render the
     /// year suffix.
     fn renders_year_suffix_implicitly(&mut self) -> bool {
@@ -3517,19 +3477,6 @@ enum SpecialForm {
     SuppressAuthor,
 }
 
-/// Recursively iterates over `child`. If we reach text, we return a mutable
-/// reference to its content. If we reach an element with one child, we
-/// recursively call the funtion with this child. Otherwise, we return [None].
-fn get_last_text(child: &mut ElemChild) -> Option<&mut String> {
-    match child {
-        ElemChild::Text(formatted) => Some(&mut formatted.text),
-        ElemChild::Elem(Elem { children, .. }) if children.0.len() == 1 => {
-            get_last_text(&mut children.0[0])
-        }
-        _ => None,
-    }
-}
-
 /// True iff the style uses the `year-suffix` variable in citations or bibliography. See #534.
 fn uses_year_suffix_var(style: &StyleContext) -> bool {
     style
@@ -3573,45 +3520,6 @@ fn has_year_suffix_var(e: &LayoutRenderingElement, style: &StyleContext) -> bool
                     .unwrap_or(false)
         }
         _ => false,
-    }
-}
-
-/// Collapse successive spaces.
-fn collapse_spaces(children: &mut [ElemChild], prev_space: &mut bool) {
-    for child in children {
-        match child {
-            ElemChild::Text(t) => {
-                if *prev_space {
-                    let trimmed = t.text.trim_start_matches(' ').len();
-                    let cut = t.text.len() - trimmed;
-                    t.text.drain(..cut);
-                }
-                if !t.text.is_empty() {
-                    *prev_space = t.text.ends_with(' ');
-                }
-            }
-            ElemChild::Elem(e) => collapse_spaces(&mut e.children.0, prev_space),
-            _ => *prev_space = false,
-        }
-    }
-}
-
-/// Drop a period that directly follows terminal punctuation in an earlier
-/// text leaf ("eds." + "." => "eds.", "it?" + "." => "it?").
-fn collapse_punctuation(children: &mut [ElemChild], prev: &mut Option<char>) {
-    for child in children {
-        match child {
-            ElemChild::Text(t) => {
-                if matches!(*prev, Some('.' | '?' | '!')) && t.text.starts_with('.') {
-                    t.text.remove(0);
-                }
-                if let Some(c) = t.text.chars().last() {
-                    *prev = Some(c);
-                }
-            }
-            ElemChild::Elem(e) => collapse_punctuation(&mut e.children.0, prev),
-            _ => *prev = None,
-        }
     }
 }
 
