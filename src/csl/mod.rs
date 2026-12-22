@@ -3332,6 +3332,20 @@ impl<'a, T: EntryLike> Context<'a, T> {
         self.writing.first_date
     }
 
+    /// Whether the current layout renders the citation label. If so, the label
+    /// carries the implicit year suffix instead of the date.
+    fn renders_citation_label(&mut self) -> bool {
+        let var = StandardVariable::CitationLabel.into();
+        let csl = self.style.csl;
+        if self.bibliography {
+            csl.bibliography
+                .as_ref()
+                .is_some_and(|b| b.layout.will_render(self, var))
+        } else {
+            csl.citation.layout.will_render(self, var)
+        }
+    }
+
     /// Checks that neither the bibliography nor the citation layout render the
     /// year suffix.
     fn renders_year_suffix_implicitly(&mut self) -> bool {
