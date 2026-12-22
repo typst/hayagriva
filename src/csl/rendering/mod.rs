@@ -108,6 +108,9 @@ impl RenderCsl for citationberg::Text {
                     ctx.push_link(&val, val.to_string());
                 } else {
                     ctx.push_chunked(&val);
+                    if var == StandardVariable::CitationLabel {
+                        render_year_suffix_implicitly(ctx);
+                    }
                 }
             }
             ResolvedTextTarget::NumberVariable(_, n) => match n {
@@ -989,6 +992,7 @@ fn render_date_part<T: EntryLike>(
 
     if let DateStrongAnyForm::Year(_) = form
         && first
+        && !ctx.renders_citation_label()
     {
         render_year_suffix_implicitly(ctx);
     }
