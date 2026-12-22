@@ -306,7 +306,14 @@ impl Display for Date {
             f.write_char('~')?;
         }
 
-        write!(f, "{:04}", self.year)?;
+        if self.year < 0 {
+            // The sign must not count towards the four digits, otherwise
+            // `FromStr` (which expects four digits after the sign) cannot
+            // parse the output back.
+            write!(f, "-{:04}", self.year.unsigned_abs())?;
+        } else {
+            write!(f, "{:04}", self.year)?;
+        }
 
         if let Some(month) = self.month {
             write!(f, "-{:02}", month + 1)?;
@@ -704,6 +711,19 @@ fn days_in_month(month: u8, year: i32) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_negative_year_date_round_trip() {
+        // 44 B.C.E. is stored as year -43 (1 B.C.E. is year 0).
+        let date = Date::from_str("-0043-03-15").unwrap();
+        assert_eq!(date.year, -43);
+        assert_eq!(date.to_string(), "-0043-03-15");
+        assert_eq!(Date::from_str(&date.to_string()).unwrap(), date);
+
+        let approximate = Date::from_str("~-0001-01-01").unwrap();
+        assert_eq!(approximate.to_string(), "~-0001-01-01");
+        assert_eq!(Date::from_str(&approximate.to_string()).unwrap(), approximate);
+    }
 
     #[test]
     fn test_duration_parse() {
