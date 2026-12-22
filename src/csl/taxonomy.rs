@@ -38,6 +38,26 @@ pub trait EntryLike {
     fn matches_entry_type(&self, kind: taxonomy::Kind) -> bool;
     fn is_english(&self) -> Option<bool>;
     fn key(&self) -> Cow<'_, str>;
+
+    /// Creators of a video without authors or editors. Returns `None` if this
+    /// is not a video.
+    ///
+    /// Used in [crate::csl::citation_label] to calculate the citation label.
+    fn video_label_creators(&self) -> Option<Vec<Cow<'_, Person>>> {
+        let is_broadcast = self.matches_entry_type(Kind::Broadcast);
+        if !is_broadcast && !self.matches_entry_type(Kind::MotionPicture) {
+            return None;
+        }
+
+        let mut creators = self.resolve_name_variable(NameVariable::Director);
+        if is_broadcast {
+            creators.extend(self.resolve_name_variable(NameVariable::ScriptWriter));
+        }
+        if creators.is_empty() {
+            creators = self.resolve_name_variable(NameVariable::ExecutiveProducer);
+        }
+        Some(creators)
+    }
 }
 
 impl<'a, T: EntryLike> InstanceContext<'a, T> {
@@ -136,6 +156,33 @@ impl<'a> NumberVariableResult<'a> {
 }
 
 impl EntryLike for Entry {
+    fn video_label_creators(&self) -> Option<Vec<Cow<'_, Person>>> {
+        if self.entry_type() != &EntryType::Video {
+            return None;
+        }
+
+        let tv_series = select!((Video["issue", "volume"]) > ("p":Video));
+        let creators = if let Some(mut bindings) = tv_series.apply(self) {
+            let mut affs = self.affiliated_with_role(PersonRole::Director);
+            affs.extend(self.affiliated_with_role(PersonRole::Writer));
+            if !affs.is_empty() {
+                affs
+            } else {
+                let parent = bindings.remove("p").unwrap();
+                parent.affiliated_with_role(PersonRole::ExecutiveProducer)
+            }
+        } else {
+            let dir = self.affiliated_with_role(PersonRole::Director);
+            if !dir.is_empty() {
+                dir
+            } else {
+                self.affiliated_with_role(PersonRole::ExecutiveProducer)
+            }
+        };
+
+        Some(creators.into_iter().map(Cow::Borrowed).collect())
+    }
+
     fn key(&self) -> Cow<'_, str> {
         Cow::Borrowed(self.key())
     }
@@ -759,6 +806,9 @@ impl EntryLike for citationberg::json::Item {
                     resolve_csl_json_standard_variable(self, StandardVariable::Title)
                 }
             },
+            StandardVariable::CitationLabel => {
+                Some(Cow::Owned(Alphanumerical::default().citation(self).into()))
+            }
             _ => resolve_csl_json_standard_variable(self, variable),
         }
     }

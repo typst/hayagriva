@@ -1,12 +1,13 @@
 //! Alphanumeric labels for citations.
 
-use std::fmt::Write;
+use citationberg::{
+    LongShortForm,
+    taxonomy::{DateVariable, NameVariable, StandardVariable},
+};
+use std::{borrow::Cow, fmt::Write};
 use unicode_segmentation::UnicodeSegmentation;
 
-use crate::{
-    Entry,
-    types::{EntryType, Person, PersonRole},
-};
+use crate::{csl::taxonomy::EntryLike, types::Person};
 
 /// Citation labels in the form of numbers.
 ///
@@ -31,15 +32,21 @@ impl Alphanumerical {
         Self { letters: 3 }
     }
 
-    fn creators(&self, entry: &Entry) -> String {
+    fn creators<E: EntryLike>(&self, entry: &E) -> String {
         let creators = get_creators(entry);
 
         match creators.len() {
             0 => {
-                let pseudo_creator = if let Some(org) = entry.organization() {
+                let pseudo_creator = if let Some(org) = entry.resolve_standard_variable(
+                    LongShortForm::Long,
+                    StandardVariable::Authority,
+                ) {
                     org.to_string()
-                } else if let Some(title) = entry.get_full().title() {
-                    title.value.to_string()
+                } else if let Some(title) = entry.resolve_standard_variable(
+                    LongShortForm::Long,
+                    StandardVariable::Title,
+                ) {
+                    title.to_string()
                 } else {
                     entry.key().chars().filter(|c| c.is_alphabetic()).collect::<String>()
                 };
@@ -60,10 +67,10 @@ impl Alphanumerical {
         }
     }
 
-    fn year(entry: &Entry) -> Option<String> {
+    fn year<E: EntryLike>(entry: &E) -> Option<String> {
         let year = entry
-            .date_any()
-            .or_else(|| entry.url_any().and_then(|u| u.visit_date.as_ref()))
+            .resolve_date_variable(DateVariable::Issued)
+            .or_else(|| entry.resolve_date_variable(DateVariable::Accessed))
             .map(|date| {
                 let mut year = i32::abs(date.year % 100);
                 if date.year <= 0 {
@@ -79,12 +86,10 @@ impl Alphanumerical {
         })
     }
 
-    pub fn citation(self, entry: &Entry) -> String {
-        let full_entry = entry.get_full();
-
-        let creators = self.creators(full_entry);
+    pub fn citation<E: EntryLike>(self, entry: &E) -> String {
+        let creators = self.creators(entry);
         let mut res = creators.clone();
-        let year_opt = Self::year(full_entry);
+        let year_opt = Self::year(entry);
         if let Some(year) = year_opt.as_ref() {
             res += year;
         }
@@ -94,36 +99,21 @@ impl Alphanumerical {
 }
 
 /// Get the creator of an entry.
-fn get_creators(entry: &Entry) -> Vec<&Person> {
-    if let Some(authors) = entry.authors() {
-        authors.iter().collect()
-    } else if let Some(eds) = entry.editors() {
-        eds.iter().collect()
-    } else if entry.entry_type == EntryType::Video {
-        let tv_series = select!((Video["issue", "volume"]) > ("p":Video));
-        if let Some(mut bindings) = tv_series.apply(entry) {
-            let mut affs = entry.affiliated_with_role(PersonRole::Director);
-            affs.extend(entry.affiliated_with_role(PersonRole::Writer));
-            if !affs.is_empty() {
-                affs
-            } else {
-                let parent = bindings.remove("p").unwrap();
-                parent.affiliated_with_role(PersonRole::ExecutiveProducer)
-            }
-        } else {
-            let dir = entry.affiliated_with_role(PersonRole::Director);
-            if !dir.is_empty() {
-                dir
-            } else {
-                entry.affiliated_with_role(PersonRole::ExecutiveProducer)
-            }
-        }
+fn get_creators<E: EntryLike>(entry: &E) -> Vec<Cow<'_, Person>> {
+    let authors = entry.resolve_name_variable(NameVariable::Author);
+    let editors = entry.resolve_name_variable(NameVariable::Editor);
+    if !authors.is_empty() {
+        authors
+    } else if !editors.is_empty() {
+        editors
+    } else if let Some(creators) = entry.video_label_creators() {
+        creators
     } else {
-        let compilers = entry.affiliated_with_role(PersonRole::Compiler);
+        let compilers = entry.resolve_name_variable(NameVariable::Compiler);
         if !compilers.is_empty() {
             return compilers;
         }
 
-        entry.affiliated_with_role(PersonRole::Translator)
+        entry.resolve_name_variable(NameVariable::Translator)
     }
 }
