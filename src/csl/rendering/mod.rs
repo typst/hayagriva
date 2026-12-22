@@ -146,7 +146,6 @@ impl RenderCsl for citationberg::Text {
 
         if self.quotes {
             ctx.pop_quotes();
-            ctx.may_pull_punctuation();
         }
 
         if let Some(affix_loc) = affix_loc {
