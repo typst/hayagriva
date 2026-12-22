@@ -86,6 +86,36 @@ impl Alphanumerical {
         })
     }
 
+    /// Citation label format of citeproc: `Aaaa00`, `AaAa00`, `AaAA00`, `AAAA00`
+    /// for one, two, three, and four or more creators.
+    #[cfg(feature = "csl-json")]
+    pub fn trigraph<E: EntryLike>(self, entry: &E) -> String {
+        let creators = get_creators(entry);
+        let lens: &[usize] = match creators.len() {
+            0 => return self.citation(entry),
+            1 => &[4],
+            2 => &[2, 2],
+            3 => &[2, 1, 1],
+            _ => &[1, 1, 1, 1],
+        };
+        let mut res: String = creators
+            .iter()
+            .zip(lens)
+            .flat_map(|(p, &len)| {
+                // Skip leading lowercase particles, e.g., "von".
+                let mut name = p.name.trim_start();
+                while let Some((word, rest)) = name.split_once(char::is_whitespace)
+                    && word.chars().all(|c| c.is_lowercase() || matches!(c, '\'' | '’'))
+                {
+                    name = rest.trim_start();
+                }
+                name.graphemes(true).take(len)
+            })
+            .collect();
+        res.extend(Self::year(entry));
+        res
+    }
+
     pub fn citation<E: EntryLike>(self, entry: &E) -> String {
         let creators = self.creators(entry);
         let mut res = creators.clone();
@@ -101,7 +131,7 @@ impl Alphanumerical {
 /// Get the creator of an entry.
 fn get_creators<E: EntryLike>(entry: &E) -> Vec<Cow<'_, Person>> {
     let authors = entry.resolve_name_variable(NameVariable::Author);
-    let editors = entry.resolve_name_variable(NameVariable::Editor);
+    let editors = entry.label_editors();
     if !authors.is_empty() {
         authors
     } else if !editors.is_empty() {

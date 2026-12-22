@@ -39,6 +39,13 @@ pub trait EntryLike {
     fn is_english(&self) -> Option<bool>;
     fn key(&self) -> Cow<'_, str>;
 
+    /// The editors to use in the citation label.
+    ///
+    /// Used in [crate::csl::citation_label] to calculate the citation label.
+    fn label_editors(&self) -> Vec<Cow<'_, Person>> {
+        self.resolve_name_variable(NameVariable::Editor)
+    }
+
     /// Creators of a video without authors or editors. Returns `None` if this
     /// is not a video.
     ///
@@ -156,6 +163,12 @@ impl<'a> NumberVariableResult<'a> {
 }
 
 impl EntryLike for Entry {
+    // `NameVariable::Editor` falls back to the editors of the container, which
+    // should not appear in the label.
+    fn label_editors(&self) -> Vec<Cow<'_, Person>> {
+        self.editors().unwrap_or_default().iter().map(Cow::Borrowed).collect()
+    }
+
     fn video_label_creators(&self) -> Option<Vec<Cow<'_, Person>>> {
         if self.entry_type() != &EntryType::Video {
             return None;
@@ -320,9 +333,9 @@ impl EntryLike for Entry {
             StandardVariable::CitationKey => {
                 Some(Cow::Owned(StringChunk::verbatim(&entry.key).into()))
             }
-            StandardVariable::CitationLabel => {
-                Some(Cow::Owned(Alphanumerical::default().citation(entry).into()))
-            }
+            StandardVariable::CitationLabel => Some(Cow::Owned(
+                Alphanumerical::default().citation(entry.get_full()).into(),
+            )),
             // Get third-order title first, then second-order title.
             StandardVariable::CollectionTitle => entry
                 .get_collection()
@@ -807,7 +820,9 @@ impl EntryLike for citationberg::json::Item {
                 }
             },
             StandardVariable::CitationLabel => {
-                Some(Cow::Owned(Alphanumerical::default().citation(self).into()))
+                resolve_csl_json_standard_variable(self, variable).or_else(|| {
+                    Some(Cow::Owned(Alphanumerical::default().trigraph(self).into()))
+                })
             }
             _ => resolve_csl_json_standard_variable(self, variable),
         }
