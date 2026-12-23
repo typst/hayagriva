@@ -999,6 +999,14 @@ mod tests {
     }
 
     #[test]
+    fn title_case_proper_name_till() {
+        let case: Case = TitleCase::new().into();
+
+        let title = case.transform("Emmett Till and the Historicity of Racism");
+        assert_eq!("Emmett Till and the Historicity of Racism", title);
+    }
+
+    #[test]
     fn title_case_hyphens() {
         let case: Case = TitleCase::new().into();
 
