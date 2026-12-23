@@ -1,6 +1,6 @@
 pub const ARTICLES: [&str; 8] = ["A", "AN", "An", "THE", "The", "a", "an", "the"];
 
-pub const NEVER_CAPITALIZE: [&str; 50] = [
+pub const NEVER_CAPITALIZE: [&str; 49] = [
     "A",
     "Above",
     "Across",
@@ -40,7 +40,6 @@ pub const NEVER_CAPITALIZE: [&str; 50] = [
     "So",
     "T",
     "The",
-    "Till",
     "To",
     "Toward",
     "Under",
