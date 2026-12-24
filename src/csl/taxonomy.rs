@@ -38,6 +38,33 @@ pub trait EntryLike {
     fn matches_entry_type(&self, kind: taxonomy::Kind) -> bool;
     fn is_english(&self) -> Option<bool>;
     fn key(&self) -> Cow<'_, str>;
+
+    /// The editors to use in the citation label.
+    ///
+    /// Used in [crate::csl::citation_label] to calculate the citation label.
+    fn label_editors(&self) -> Vec<Cow<'_, Person>> {
+        self.resolve_name_variable(NameVariable::Editor)
+    }
+
+    /// Creators of a video without authors or editors. Returns `None` if this
+    /// is not a video.
+    ///
+    /// Used in [crate::csl::citation_label] to calculate the citation label.
+    fn video_label_creators(&self) -> Option<Vec<Cow<'_, Person>>> {
+        let is_broadcast = self.matches_entry_type(Kind::Broadcast);
+        if !is_broadcast && !self.matches_entry_type(Kind::MotionPicture) {
+            return None;
+        }
+
+        let mut creators = self.resolve_name_variable(NameVariable::Director);
+        if is_broadcast {
+            creators.extend(self.resolve_name_variable(NameVariable::ScriptWriter));
+        }
+        if creators.is_empty() {
+            creators = self.resolve_name_variable(NameVariable::ExecutiveProducer);
+        }
+        Some(creators)
+    }
 }
 
 impl<'a, T: EntryLike> InstanceContext<'a, T> {
@@ -136,6 +163,39 @@ impl<'a> NumberVariableResult<'a> {
 }
 
 impl EntryLike for Entry {
+    // `NameVariable::Editor` falls back to the editors of the container, which
+    // should not appear in the label.
+    fn label_editors(&self) -> Vec<Cow<'_, Person>> {
+        self.editors().unwrap_or_default().iter().map(Cow::Borrowed).collect()
+    }
+
+    fn video_label_creators(&self) -> Option<Vec<Cow<'_, Person>>> {
+        if self.entry_type() != &EntryType::Video {
+            return None;
+        }
+
+        let tv_series = select!((Video["issue", "volume"]) > ("p":Video));
+        let creators = if let Some(mut bindings) = tv_series.apply(self) {
+            let mut affs = self.affiliated_with_role(PersonRole::Director);
+            affs.extend(self.affiliated_with_role(PersonRole::Writer));
+            if !affs.is_empty() {
+                affs
+            } else {
+                let parent = bindings.remove("p").unwrap();
+                parent.affiliated_with_role(PersonRole::ExecutiveProducer)
+            }
+        } else {
+            let dir = self.affiliated_with_role(PersonRole::Director);
+            if !dir.is_empty() {
+                dir
+            } else {
+                self.affiliated_with_role(PersonRole::ExecutiveProducer)
+            }
+        };
+
+        Some(creators.into_iter().map(Cow::Borrowed).collect())
+    }
+
     fn key(&self) -> Cow<'_, str> {
         Cow::Borrowed(self.key())
     }
@@ -273,9 +333,9 @@ impl EntryLike for Entry {
             StandardVariable::CitationKey => {
                 Some(Cow::Owned(StringChunk::verbatim(&entry.key).into()))
             }
-            StandardVariable::CitationLabel => {
-                Some(Cow::Owned(Alphanumerical::default().citation(entry).into()))
-            }
+            StandardVariable::CitationLabel => Some(Cow::Owned(
+                Alphanumerical::default().citation(entry.get_full()).into(),
+            )),
             // Get third-order title first, then second-order title.
             StandardVariable::CollectionTitle => entry
                 .get_collection()
@@ -759,6 +819,11 @@ impl EntryLike for citationberg::json::Item {
                     resolve_csl_json_standard_variable(self, StandardVariable::Title)
                 }
             },
+            StandardVariable::CitationLabel => {
+                resolve_csl_json_standard_variable(self, variable).or_else(|| {
+                    Some(Cow::Owned(Alphanumerical::default().trigraph(self).into()))
+                })
+            }
             _ => resolve_csl_json_standard_variable(self, variable),
         }
     }
@@ -789,8 +854,8 @@ impl EntryLike for citationberg::json::Item {
         match self.0.get(&variable.to_string()) {
             Some(csl_json::Value::Names(names)) => names
                 .iter()
-                .filter_map(|name| {
-                    Some(Cow::Owned(match name {
+                .map(|name| {
+                    Cow::Owned(match name {
                         csl_json::NameValue::Literal(l) => Person {
                             name: l.literal.clone(),
                             prefix: None,
@@ -807,11 +872,15 @@ impl EntryLike for citationberg::json::Item {
                             suffix,
                             comma_suffix,
                         }) => {
-                            let mut parts = vec![family.as_str()];
-                            if let Some(given) = given {
-                                parts.push(given.as_str());
-                            }
-                            let mut p = Person::from_strings(parts).ok()?;
+                            let (prefix, given) = split_into_prefix_and_given(given);
+                            let mut p = Person {
+                                name: family.clone(),
+                                given_name: given,
+                                prefix,
+                                suffix: None,
+                                comma_suffix: false,
+                                alias: None,
+                            };
                             if let Some(suffix) = suffix {
                                 p.suffix = Some(suffix.as_str().to_owned());
                             }
@@ -840,7 +909,7 @@ impl EntryLike for citationberg::json::Item {
                             alias: None,
                             comma_suffix: comma_suffix.unwrap_or_default(),
                         },
-                    }))
+                    })
                 })
                 .collect(),
             _ => vec![],
@@ -919,6 +988,36 @@ impl EntryLike for citationberg::json::Item {
 
     fn key(&self) -> Cow<'_, str> {
         self.id().unwrap_or_default()
+    }
+}
+
+#[cfg(feature = "csl-json")]
+fn split_into_prefix_and_given(
+    given: &Option<String>,
+) -> (Option<String>, Option<String>) {
+    match given {
+        Some(g) => {
+            let words = g.split(' ').collect::<Vec<_>>();
+            // The given name may contain name prefixes (starting in lower case)
+            // at its end. First, we count how many of those we have.
+            let num_lower_case = words
+                .iter()
+                .rev()
+                .take_while(|w| w.chars().next().is_some_and(char::is_lowercase))
+                .count();
+            // If we have at least one and at least one word starting in upper case,
+            // Give that back as the prefix.
+            let start_of_prefix = words.len() - num_lower_case;
+            if 0 < start_of_prefix && start_of_prefix < words.len() {
+                (
+                    Some(words[start_of_prefix..].join(" ")),
+                    Some(words[..start_of_prefix].join(" ")),
+                )
+            } else {
+                (None, Some(g.clone()))
+            }
+        }
+        None => (None, None),
     }
 }
 
