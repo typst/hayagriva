@@ -294,6 +294,14 @@ impl FromStr for Numeric {
             return Err(NumericError::UnexpectedCharactersAfterPostfix);
         }
 
+        // CJK characters in the prefix or suffix are words in their own
+        // right (these scripts do not separate words with spaces), so a
+        // value like "第1卷" is not numeric content with an affix, just
+        // like "2nd edition" is not. See issue #439.
+        if prefix.chars().any(is_cjk_word_char) || post.chars().any(is_cjk_word_char) {
+            return Err(NumericError::NonNumericAffix);
+        }
+
         Ok(Self {
             value,
             prefix: if prefix.is_empty() {
@@ -338,6 +346,25 @@ pub enum NumericError {
     /// The string does not contain a delimiter.
     #[error("missing delimiter")]
     MissingDelimiter,
+    /// The prefix or suffix contains CJK characters, which form words
+    /// rather than a numeric affix.
+    #[error("prefix or suffix is not a numeric affix")]
+    NonNumericAffix,
+}
+
+/// Whether a character is a CJK ideograph, kana, or hangul syllable.
+///
+/// Such characters are word-forming on their own, so they cannot be the
+/// prefix or suffix of a numeric value.
+fn is_cjk_word_char(c: char) -> bool {
+    matches!(c,
+        '\u{3040}'..='\u{30ff}'   // Hiragana and Katakana
+        | '\u{3400}'..='\u{4dbf}' // CJK Unified Ideographs Extension A
+        | '\u{4e00}'..='\u{9fff}' // CJK Unified Ideographs
+        | '\u{f900}'..='\u{faff}' // CJK Compatibility Ideographs
+        | '\u{ac00}'..='\u{d7af}' // Hangul Syllables
+        | '\u{20000}'..='\u{2fa1f}' // CJK Unified Ideographs Extensions B and beyond
+    )
 }
 
 /// Eat a number from the scanner, assuming leading whitespaces and zeros have
