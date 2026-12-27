@@ -242,16 +242,14 @@ impl RenderCsl for Names {
 
         if is_empty {
             if let Some(substitute) = &self.substitute() {
+                let previous =
+                    ctx.writing.substitute_names.replace(Box::new(self.clone()));
                 ctx.writing.start_suppressing_queried_variables();
 
                 let depth = ctx.push_elem(self.to_formatting());
                 for child in &substitute.children {
                     let len = ctx.writing.len();
-                    if let LayoutRenderingElement::Names(names_child) = child {
-                        self.from_names_substitute(names_child).render(ctx)
-                    } else {
-                        child.render(ctx);
-                    }
+                    child.render(ctx);
                     if len < ctx.writing.len() {
                         break;
                     }
@@ -259,6 +257,7 @@ impl RenderCsl for Names {
 
                 ctx.commit_elem(depth, self.display, Some(ElemMeta::Names(meta_people)));
                 ctx.writing.stop_suppressing_queried_variables();
+                ctx.writing.substitute_names = previous;
             }
 
             ctx.writing.pop_name_options();
