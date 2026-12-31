@@ -87,7 +87,8 @@ citation styles using the `archive` feature.
 
 If the default features are enabled, Hayagriva supports BibTeX and BibLaTeX
 bibliographies. You can use `io::from_biblatex_str` to parse such
-bibliographies.
+bibliographies. For details on how Bib(La)TeX entry types and fields are
+converted, see [docs/biblatex-mapping.md](docs/biblatex-mapping.md).
 
 Should you need more manual control, the library's native `Entry` struct also
 offers an implementation of the `From<&biblatex::Entry>`-Trait. You will need to
