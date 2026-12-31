@@ -614,6 +614,17 @@ mod tests {
 
         assert!(Numeric::from_str("second").is_err());
         assert!(Numeric::from_str("2nd edition").is_err());
+
+        // CJK affixes are words, not numeric prefixes/suffixes (#439).
+        assert!(Numeric::from_str("第1卷").is_err());
+        assert!(Numeric::from_str("第 1 卷").is_err());
+        assert!(Numeric::from_str("1卷").is_err());
+        assert!(Numeric::from_str("第1").is_err());
+        // Latin affixes remain numeric, as in the CSL specification.
+        assert!(Numeric::from_str("D2").is_ok());
+        assert!(Numeric::from_str("2b").is_ok());
+        assert!(Numeric::from_str("L2d").is_ok());
+        assert!(Numeric::from_str("2nd").is_ok());
     }
 
     #[test]
