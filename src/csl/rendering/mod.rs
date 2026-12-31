@@ -1425,7 +1425,13 @@ impl RenderCsl for citationberg::LayoutRenderingElement {
             citationberg::LayoutRenderingElement::Number(num) => num.render(ctx),
             citationberg::LayoutRenderingElement::Label(label) => label.render(ctx),
             citationberg::LayoutRenderingElement::Date(date) => date.render(ctx),
-            citationberg::LayoutRenderingElement::Names(names) => names.render(ctx),
+            citationberg::LayoutRenderingElement::Names(names) => {
+                if let Some(parent) = &ctx.writing.substitute_names {
+                    parent.from_names_substitute(names).render(ctx);
+                } else {
+                    names.render(ctx);
+                }
+            }
             citationberg::LayoutRenderingElement::Choose(choose) => choose.render(ctx),
             citationberg::LayoutRenderingElement::Group(group) => group.render(ctx),
         }

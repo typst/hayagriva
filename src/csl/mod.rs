@@ -2249,6 +2249,8 @@ pub(crate) struct WritingContext {
     cases: NonEmptyStack<Option<TextCase>>,
     /// Inheritable name options.
     name_options: NonEmptyStack<InheritableNameOptions>,
+    /// Parent names for abbreviated cs:names anywhere in the active cs:substitute.
+    substitute_names: Option<Box<Names>>,
     /// Delimiters from ancestor delimiting elements (e.g., `cs:group`).
     /// To be applied within `cs:choose`, but not another delimiting element or a macro.
     delimiters: NonEmptyStack<Option<String>>,
@@ -2276,6 +2278,7 @@ impl Default for WritingContext {
             format_stack: NonEmptyStack::default(),
             cases: NonEmptyStack::default(),
             name_options: NonEmptyStack::default(),
+            substitute_names: None,
             delimiters: NonEmptyStack::default(),
             buf: CaseFolder::default(),
             elem_stack: NonEmptyStack::default(),
@@ -3701,6 +3704,42 @@ mod tests {
         assert_eq!(yield_year(0, true), "1BC");
         assert_eq!(yield_year(-1, true), "2BC");
         assert_eq!(yield_year(1, true), "1AD");
+    }
+
+    #[test]
+    fn names_in_substitute_choose_inherit_name_and_label() {
+        let library = from_yaml_str("book:\n  type: Book\n  editor: Doe, Jane").unwrap();
+        let style = IndependentStyle::from_xml(
+            r#"<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+              <info><title>Test</title><id>https://example.org</id></info>
+              <citation><layout>
+                <names variable="composer">
+                  <name name-as-sort-order="all"/>
+                  <label form="short" prefix=", "/>
+                  <substitute>
+                    <choose>
+                      <if type="book"><names variable="editor"/></if>
+                    </choose>
+                  </substitute>
+                </names>
+              </layout></citation>
+            </style>"#,
+        )
+        .unwrap();
+        let entry = library.get("book").unwrap();
+        let locale =
+            LocaleFile::from_xml(include_str!("../../tests/data/locales-en-US.xml"))
+                .unwrap();
+        let citation = standalone_citation(CitationRequest::new(
+            vec![CitationItem::new(entry, None, None, false, None)],
+            &style,
+            None,
+            &[locale.into()],
+            None,
+        ));
+        let mut output = String::new();
+        citation.write_buf(&mut output, BufWriteFormat::Plain).unwrap();
+        assert_eq!(output, "Doe, Jane, ed.");
     }
 
     #[test]
