@@ -1050,15 +1050,15 @@ fn disambiguate_with_choose<F, T>(
 }
 
 /// Mark qualifying entries for disambiguation with year suffixes.
-fn disambiguate_year_suffix<F, T, P>(
+fn disambiguate_year_suffix<F, T, N>(
     renders: &[SpeculativeCiteRender<'_, '_, T>],
     group: &AmbiguousGroup,
-    bib_position: P,
+    order: N,
     mut mark: F,
 ) where
     T: EntryLike + PartialEq,
     F: FnMut(&T, DisambiguateState),
-    P: Fn(&T) -> usize,
+    N: Fn(&T) -> usize,
 {
     if group.iter().any(|&(cite_idx, item_idx)| {
         let i = &renders[cite_idx].items[item_idx];
@@ -1107,8 +1107,8 @@ fn disambiguate_year_suffix<F, T, P>(
             }
         }
 
-        // Assign year suffixes in bibliography order, not citation order.
-        entries.sort_by_key(|entry| bib_position(*entry));
+        // Assign year suffixes in bibliography order.
+        entries.sort_by_key(|entry| order(*entry));
         for (i, entry) in entries.into_iter().enumerate() {
             mark(entry, DisambiguateState::YearSuffix(i as u8));
         }
